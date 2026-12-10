@@ -3,6 +3,7 @@ package client
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
@@ -70,6 +71,7 @@ type RestSensor struct {
 	Label               string       `json:"label,omitempty"`
 	Config              SensorConfig `json:"configuration"`
 	MovingAvg           float64      `json:"movingAvg"`
+	LastReadingTime     time.Time    `json:"lastReadingTime,omitzero"`
 	ConsecutiveFailures int          `json:"consecutiveFailures"`
 	ReadFailures        int          `json:"readFailures"`
 	Stale               bool         `json:"stale"`
@@ -82,6 +84,7 @@ func (s *RestSensor) Sensor() *Sensor {
 		Config: s.Config,
 		SensorValues: apiv1.SensorValues{
 			Value:               s.MovingAvg,
+			LastReadingTime:     s.LastReadingTime,
 			ConsecutiveFailures: s.ConsecutiveFailures,
 			ReadFailures:        s.ReadFailures,
 			Stale:               s.Stale,
@@ -95,6 +98,7 @@ func NewRestSensor(sensor *Sensor) *RestSensor {
 		Label:               sensor.Label,
 		Config:              sensor.Config,
 		MovingAvg:           sensor.Value,
+		LastReadingTime:     sensor.LastReadingTime,
 		ConsecutiveFailures: sensor.ConsecutiveFailures,
 		ReadFailures:        sensor.ReadFailures,
 		Stale:               sensor.Stale,

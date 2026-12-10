@@ -3,6 +3,7 @@ package client
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
@@ -59,11 +60,12 @@ func TestSensorFromApi(t *testing.T) {
 
 func TestRestSensorRoundTrip(t *testing.T) {
 	var rest RestSensor
-	if err := json.Unmarshal([]byte(`{"label": "Tdie", "configuration": {"id": "cpu-temp"}, "movingAvg": 45250.5, "readFailures": 2}`), &rest); err != nil {
+	if err := json.Unmarshal([]byte(`{"label": "Tdie", "configuration": {"id": "cpu-temp"}, "movingAvg": 45250.5, "lastReadingTime": "2026-01-02T03:04:05Z", "readFailures": 2}`), &rest); err != nil {
 		t.Fatal(err)
 	}
 	sensor := rest.Sensor()
-	if sensor.Config.ID != "cpu-temp" || sensor.Value != 45250.5 || sensor.ReadFailures != 2 || sensor.Label != "Tdie" {
+	if sensor.Config.ID != "cpu-temp" || sensor.Value != 45250.5 || sensor.ReadFailures != 2 || sensor.Label != "Tdie" ||
+		!sensor.LastReadingTime.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)) {
 		t.Errorf("unexpected sensor: %+v", sensor)
 	}
 	if back := NewRestSensor(sensor); *back != rest {
