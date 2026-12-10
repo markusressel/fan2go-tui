@@ -1,5 +1,6 @@
 ui:
-  # (optional) Defines the default update interval on startup for fetching data from the fan2go daemon
+  # (optional) Defines the default update interval on startup: the time between two updates of the values received
+  # from the fan2go daemon (or between two polls of a daemon without the push API)
   updateInterval: 500ms
   # (optional) Whether to restore the last session (page and selected fan, curve and sensor) when connecting to the
   # same fan2go daemon again. --fresh skips it for a single run.

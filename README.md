@@ -25,6 +25,22 @@
 > **Note:**
 > fan2go-tui depends on the API of the [fan2go](https://github.com/markusressel/fan2go) daemon.
 
+### How fan2go-tui gets its data
+
+fan2go-tui connects to the event stream of the fan2go API (`GET /stream/`, the push API). The daemon sends everything
+once (a snapshot), then the current values of all fans, curves and sensors once per update interval, and changes of the
+fans and of the warnings as they happen. The info panels show the state of the controller of each fan and the current
+warnings about fans, curves and sensors.
+
+* The push API needs the fan2go release that includes it. With an older daemon (no `/stream/`), fan2go-tui falls back
+  to polling the REST API (`/fan`, `/curve`, `/sensor`) every update interval. It remembers that until it is restarted,
+  and tries the event stream again every 5 minutes. Controller states and warnings are only shown with the push API.
+* `+` and `-` change the update interval in steps of 100ms (at least 100ms). fan2go-tui reconnects to the stream with
+  the new interval once it stayed unchanged for 300ms. The daemon rounds it up to whole control cycles
+  (`fanController.adjustmentTickRate`, 200ms by default).
+* When the connection is lost (e.g. the daemon restarts or reloads its config), fan2go-tui shows it in the header and
+  reconnects after 0.5s, doubling the delay up to 5s. The graphs keep their history across reconnects.
+
 ## Installation
 
 ### Arch Linux ![](https://img.shields.io/badge/Arch_Linux-1793D1?logo=arch-linux&logoColor=white)
@@ -71,7 +87,8 @@ To preview or test `fan2go-tui` without a running `fan2go` daemon on physical ha
 fan2go-tui demo
 ```
 
-This starts a mock server simulating realistic, dynamic sensor temperatures, curve evaluations, and fan responses. You can then connect to it by running `fan2go-tui` in another terminal, or launch both server and UI together:
+This starts a mock server simulating realistic, dynamic sensor temperatures, curve evaluations, and fan responses. It
+serves the REST routes (`/fan`, `/curve`, `/sensor`) and the event stream (`/stream/`) of the fan2go API. You can then connect to it by running `fan2go-tui` in another terminal, or launch both server and UI together:
 
 ```shell
 fan2go-tui demo --ui
