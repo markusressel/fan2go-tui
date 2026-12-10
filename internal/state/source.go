@@ -58,9 +58,10 @@ type DataSource struct {
 	onUpdate func(error)
 	timing   Timing
 
-	// now and sleep can be replaced in tests
-	now   func() time.Time
-	sleep func(ctx context.Context, d time.Duration)
+	// now, sleep and afterFunc can be replaced in tests
+	now       func() time.Time
+	sleep     func(ctx context.Context, d time.Duration)
+	afterFunc func(d time.Duration, f func()) stopper
 
 	mutex sync.Mutex
 	// interval is the minimum time between two values events, and the poll interval
@@ -68,7 +69,7 @@ type DataSource struct {
 	// streamInterval is the interval of the current stream connection, 0 if there is none
 	streamInterval  time.Duration
 	cancelStream    context.CancelCauseFunc
-	debounceTimer   *time.Timer
+	debounceTimer   stopper
 	intervalChanged chan struct{}
 	// fallbackUntil is when to try the event stream again after the daemon had none
 	fallbackUntil time.Time
@@ -90,9 +91,15 @@ func NewDataSource(stream StreamClient, apiClient client.Fan2goApiClient, store 
 		timing:          DefaultTiming,
 		now:             time.Now,
 		sleep:           sleepContext,
+		afterFunc:       func(d time.Duration, f func()) stopper { return time.AfterFunc(d, f) },
 		interval:        interval,
 		intervalChanged: make(chan struct{}, 1),
 	}
+}
+
+// stopper is the part of *time.Timer the data source uses.
+type stopper interface {
+	Stop() bool
 }
 
 func sleepContext(ctx context.Context, d time.Duration) {
@@ -125,7 +132,7 @@ func (s *DataSource) SetInterval(interval time.Duration) {
 	if s.debounceTimer != nil {
 		s.debounceTimer.Stop()
 	}
-	s.debounceTimer = time.AfterFunc(s.timing.IntervalDebounce, s.applyInterval)
+	s.debounceTimer = s.afterFunc(s.timing.IntervalDebounce, s.applyInterval)
 }
 
 func (s *DataSource) applyInterval() {

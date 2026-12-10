@@ -384,6 +384,47 @@ func TestDataSource_FallsBackToPolling(t *testing.T) {
 	}
 }
 
+// fakeTimer is a debounce timer of the data source that only fires when the test calls fire.
+type fakeTimer struct {
+	f       func()
+	stopped atomic.Bool
+}
+
+func (t *fakeTimer) Stop() bool { return !t.stopped.Swap(true) }
+
+func (t *fakeTimer) fire() { t.f() }
+
+// fakeTimers records the debounce timers of a data source.
+type fakeTimers struct {
+	mutex  sync.Mutex
+	timers []*fakeTimer
+}
+
+func (f *fakeTimers) afterFunc(_ time.Duration, fn func()) stopper {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	timer := &fakeTimer{f: fn}
+	f.timers = append(f.timers, timer)
+	return timer
+}
+
+func (f *fakeTimers) get() []*fakeTimer {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	return append([]*fakeTimer(nil), f.timers...)
+}
+
+// contextRecorder is a StreamClient that remembers the context of the last connection.
+type contextRecorder struct {
+	StreamClient
+	last atomic.Pointer[context.Context]
+}
+
+func (c *contextRecorder) Stream(ctx context.Context, opts apiv1.StreamOptions, onEvent func(apiv1.Event) error) error {
+	c.last.Store(&ctx)
+	return c.StreamClient.Stream(ctx, opts, onEvent)
+}
+
 func TestDataSource_SetIntervalReconnects(t *testing.T) {
 	server := newSseServer(t, func(connection int, r *http.Request, send func(string, any)) {
 		send(apiv1.EventSnapshot, testSnapshot())
@@ -391,26 +432,33 @@ func TestDataSource_SetIntervalReconnects(t *testing.T) {
 	})
 	store := NewStore()
 	var u updates
-	source := NewDataSource(server.streamClient(), &mockApiClient{}, store, 500*time.Millisecond, u.onUpdate)
+	stream := &contextRecorder{StreamClient: server.streamClient()}
+	source := NewDataSource(stream, &mockApiClient{}, store, 500*time.Millisecond, u.onUpdate)
 	source.SetTiming(testTiming)
+	var timers fakeTimers
+	source.afterFunc = timers.afterFunc
 	runSource(t, source)
 	eventually(t, store.HasData, "expected the snapshot")
 
-	// key repeats: only the last interval is used
+	// key repeats: each one restarts the debounce, only the last interval is used
 	for _, interval := range []time.Duration{600, 700, 800} {
 		source.SetInterval(interval * time.Millisecond)
 	}
+	debounces := timers.get()
+	if len(debounces) != 3 || !debounces[0].stopped.Load() || !debounces[1].stopped.Load() || debounces[2].stopped.Load() {
+		t.Fatalf("expected each interval to restart the debounce")
+	}
+	debounces[2].fire()
 	eventually(t, func() bool { return server.connections.Load() == 2 }, "expected a reconnect")
-	time.Sleep(5 * testTiming.IntervalDebounce)
 	if intervals := server.getIntervals(); fmt.Sprint(intervals) != "[500ms 800ms]" {
 		t.Errorf("expected one reconnect with the last interval, got %v", intervals)
 	}
 
-	// the same interval again doesn't reconnect
+	// the same interval again doesn't reconnect: the current connection isn't cancelled
 	source.SetInterval(800 * time.Millisecond)
-	time.Sleep(5 * testTiming.IntervalDebounce)
-	if server.connections.Load() != 2 {
-		t.Errorf("expected no reconnect, got %v", server.getIntervals())
+	timers.get()[3].fire()
+	if err := (*stream.last.Load()).Err(); err != nil {
+		t.Errorf("expected no reconnect, but the stream was cancelled: %v", err)
 	}
 	if _, errs := u.get(); len(errs) != 0 {
 		t.Errorf("expected a reconnect for a new interval not to be reported as an error, got %v", errs)

@@ -95,10 +95,20 @@ func TestServer_StreamEndsOnShutdown(t *testing.T) {
 	streamClient := client.NewStreamClient("127.0.0.1", server.Port())
 
 	done := make(chan error, 1)
+	connected := make(chan struct{})
 	go func() {
-		done <- streamClient.Stream(t.Context(), apiv1.StreamOptions{}, func(event apiv1.Event) error { return nil })
+		done <- streamClient.Stream(t.Context(), apiv1.StreamOptions{}, func(event apiv1.Event) error {
+			if event.Type == apiv1.EventSnapshot {
+				close(connected)
+			}
+			return nil
+		})
 	}()
-	time.Sleep(50 * time.Millisecond)
+	select {
+	case <-connected:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("expected the snapshot")
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
