@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fan2go-tui/internal/client"
 	"fmt"
 	"net"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
 
 type Server struct {
@@ -18,6 +21,8 @@ type Server struct {
 	port       int
 	simulator  *Simulator
 	tickPeriod time.Duration
+	// generation identifies the run of the server in the push API, see apiv1.Snapshot.Generation
+	generation string
 
 	listener   net.Listener
 	httpServer *http.Server
@@ -37,6 +42,7 @@ func NewServer(host string, port int, simulator *Simulator) *Server {
 		port:       port,
 		simulator:  simulator,
 		tickPeriod: 250 * time.Millisecond,
+		generation: newGeneration(),
 	}
 }
 
@@ -75,6 +81,8 @@ func (s *Server) createMux() http.Handler {
 
 	mux.HandleFunc("GET /sensor", s.handleSensors)
 	mux.HandleFunc("GET /sensor/{id}", s.handleSensor)
+
+	mux.HandleFunc("GET "+apiv1.StreamPath, s.handleStream)
 
 	mux.HandleFunc("GET /", s.handleIndex)
 
@@ -210,7 +218,11 @@ func (s *Server) handleCurve(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSensors(w http.ResponseWriter, r *http.Request) {
 	s.simulator.mutex.RLock()
 	defer s.simulator.mutex.RUnlock()
-	writeJSON(w, http.StatusOK, s.simulator.sensors)
+	sensors := make(map[string]*client.RestSensor, len(s.simulator.sensors))
+	for id, sensor := range s.simulator.sensors {
+		sensors[id] = client.NewRestSensor(sensor)
+	}
+	writeJSON(w, http.StatusOK, sensors)
 }
 
 func (s *Server) handleSensor(w http.ResponseWriter, r *http.Request) {
@@ -234,7 +246,7 @@ func (s *Server) handleSensor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, sensor)
+	writeJSON(w, http.StatusOK, client.NewRestSensor(sensor))
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -253,6 +265,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 			"/curve/{id}",
 			"/sensor",
 			"/sensor/{id}",
+			apiv1.StreamPath,
 		},
 	})
 }

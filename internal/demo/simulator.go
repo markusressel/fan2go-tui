@@ -6,6 +6,8 @@ import (
 	"math/rand"
 	"sync"
 	"time"
+
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
 
 type Simulator struct {
@@ -14,11 +16,18 @@ type Simulator struct {
 	curves  map[string]*client.Curve
 	sensors map[string]*client.Sensor
 
-	elapsed   float64
-	pidState  *pidController
-	cpuFanCal map[int]float64
-	gpuFanCal map[int]float64
-	rng       *rand.Rand
+	elapsed float64
+	// seq counts the ticks, lastTick is the time of the last one, like the control cycles of the daemon
+	seq      uint64
+	lastTick time.Time
+	started  time.Time
+	warnings []apiv1.WarningEntry
+	// warningsVersion changes whenever the warnings change
+	warningsVersion uint64
+	pidState        *pidController
+	cpuFanCal       map[int]float64
+	gpuFanCal       map[int]float64
+	rng             *rand.Rand
 }
 
 type pidController struct {
@@ -54,8 +63,8 @@ func NewSimulator() *Simulator {
 func (s *Simulator) initData() {
 	s.sensors = map[string]*client.Sensor{
 		"cpu-temp": {
-			Name:      "AMD Ryzen 9 7950X - Tdie",
-			MovingAvg: 48500.0,
+			Label:        "AMD Ryzen 9 7950X - Tdie",
+			SensorValues: apiv1.SensorValues{Value: 48500.0},
 			Config: client.SensorConfig{
 				ID: "cpu-temp",
 				HwMon: &client.HwMonSensorConfig{
@@ -67,8 +76,8 @@ func (s *Simulator) initData() {
 			},
 		},
 		"gpu-temp": {
-			Name:      "NVIDIA GeForce RTX 4090 - GPU Core",
-			MovingAvg: 42000.0,
+			Label:        "NVIDIA GeForce RTX 4090 - GPU Core",
+			SensorValues: apiv1.SensorValues{Value: 42000.0},
 			Config: client.SensorConfig{
 				ID: "gpu-temp",
 				Nvidia: &client.NvidiaSensorConfig{
@@ -78,8 +87,8 @@ func (s *Simulator) initData() {
 			},
 		},
 		"case-temp": {
-			Name:      "Motherboard Ambient",
-			MovingAvg: 31200.0,
+			Label:        "Motherboard Ambient",
+			SensorValues: apiv1.SensorValues{Value: 31200.0},
 			Config: client.SensorConfig{
 				ID: "case-temp",
 				HwMon: &client.HwMonSensorConfig{
@@ -91,8 +100,8 @@ func (s *Simulator) initData() {
 			},
 		},
 		"nvme-temp": {
-			Name:      "Samsung SSD 990 PRO 2TB",
-			MovingAvg: 43500.0,
+			Label:        "Samsung SSD 990 PRO 2TB",
+			SensorValues: apiv1.SensorValues{Value: 43500.0},
 			Config: client.SensorConfig{
 				ID: "nvme-temp",
 				Disk: &client.DiskSensorConfig{
@@ -104,7 +113,7 @@ func (s *Simulator) initData() {
 
 	s.curves = map[string]*client.Curve{
 		"cpu-linear-curve": {
-			Value: 110.0,
+			CurveValues: apiv1.CurveValues{Value: 110.0},
 			Config: client.CurveConfig{
 				ID: "cpu-linear-curve",
 				Linear: &client.LinearCurveConfig{
@@ -115,7 +124,7 @@ func (s *Simulator) initData() {
 			},
 		},
 		"gpu-stepped-curve": {
-			Value: 75.0,
+			CurveValues: apiv1.CurveValues{Value: 75.0},
 			Config: client.CurveConfig{
 				ID: "gpu-stepped-curve",
 				Linear: &client.LinearCurveConfig{
@@ -130,7 +139,7 @@ func (s *Simulator) initData() {
 			},
 		},
 		"case-function-curve": {
-			Value: 95.0,
+			CurveValues: apiv1.CurveValues{Value: 95.0},
 			Config: client.CurveConfig{
 				ID: "case-function-curve",
 				Function: &client.FunctionCurveConfig{
@@ -140,7 +149,7 @@ func (s *Simulator) initData() {
 			},
 		},
 		"exhaust-pid-curve": {
-			Value: 80.0,
+			CurveValues: apiv1.CurveValues{Value: 80.0},
 			Config: client.CurveConfig{
 				ID: "exhaust-pid-curve",
 				PID: &client.PidCurveConfig{
@@ -187,9 +196,8 @@ func (s *Simulator) initData() {
 
 	s.fans = map[string]*client.Fan{
 		"cpu-fan": {
-			Pwm:          110,
-			Rpm:          1120,
-			FanCurveData: &cpuFanCalCopy,
+			FanValues:    apiv1.FanValues{Pwm: 110, Rpm: 1120},
+			FanCurveData: cpuFanCalCopy,
 			Config: client.FanConfig{
 				ID:        "cpu-fan",
 				Curve:     "cpu-linear-curve",
@@ -230,8 +238,7 @@ func (s *Simulator) initData() {
 			},
 		},
 		"case-intake": {
-			Pwm:          95,
-			Rpm:          980,
+			FanValues:    apiv1.FanValues{Pwm: 95, Rpm: 980},
 			FanCurveData: nil,
 			Config: client.FanConfig{
 				ID:        "case-intake",
@@ -249,8 +256,7 @@ func (s *Simulator) initData() {
 			},
 		},
 		"case-exhaust": {
-			Pwm:          80,
-			Rpm:          820,
+			FanValues:    apiv1.FanValues{Pwm: 80, Rpm: 820},
 			FanCurveData: nil,
 			Config: client.FanConfig{
 				ID:        "case-exhaust",
@@ -266,9 +272,8 @@ func (s *Simulator) initData() {
 			},
 		},
 		"gpu-fan": {
-			Pwm:          75,
-			Rpm:          920,
-			FanCurveData: &gpuFanCalCopy,
+			FanValues:    apiv1.FanValues{Pwm: 75, Rpm: 920},
+			FanCurveData: gpuFanCalCopy,
 			Config: client.FanConfig{
 				ID:        "gpu-fan",
 				Curve:     "gpu-stepped-curve",
@@ -283,6 +288,29 @@ func (s *Simulator) initData() {
 			},
 		},
 	}
+
+	// the PWM limits the daemon reports next to the config
+	for _, fan := range s.fans {
+		fan.MinPwm, fan.StartPwm, fan.MaxPwm = derefInt(fan.Config.MinPwm, 0), derefInt(fan.Config.StartPwm, 0), derefInt(fan.Config.MaxPwm, 255)
+	}
+
+	s.started = time.Now()
+	s.lastTick = s.started
+	s.warnings = []apiv1.WarningEntry{
+		{
+			Kind:    "fan",
+			ID:      "case-exhaust",
+			Code:    "noRpmCurve",
+			Message: "The fan has no RPM curve yet, run 'fan2go fan init' to measure it (simulated warning).",
+		},
+	}
+}
+
+func derefInt(value *int, fallback int) int {
+	if value == nil {
+		return fallback
+	}
+	return *value
 }
 
 func (s *Simulator) Tick(dt float64) {
@@ -290,6 +318,8 @@ func (s *Simulator) Tick(dt float64) {
 	defer s.mutex.Unlock()
 
 	s.elapsed += dt
+	s.seq++
+	s.lastTick = time.Now()
 
 	cpuTemp := 48.0 + 16.0*math.Sin(s.elapsed*0.35) + 6.0*math.Sin(s.elapsed*0.8) + (s.rng.Float64()-0.5)*0.6
 	gpuTemp := 42.0 + 18.0*math.Sin(s.elapsed*0.25+0.8) + 4.0*math.Cos(s.elapsed*0.6) + (s.rng.Float64()-0.5)*0.5
@@ -301,10 +331,10 @@ func (s *Simulator) Tick(dt float64) {
 	caseTemp = math.Max(24.0, math.Min(45.0, caseTemp))
 	nvmeTemp = math.Max(35.0, math.Min(65.0, nvmeTemp))
 
-	s.sensors["cpu-temp"].MovingAvg = cpuTemp * 1000.0
-	s.sensors["gpu-temp"].MovingAvg = gpuTemp * 1000.0
-	s.sensors["case-temp"].MovingAvg = caseTemp * 1000.0
-	s.sensors["nvme-temp"].MovingAvg = nvmeTemp * 1000.0
+	s.sensors["cpu-temp"].Value = cpuTemp * 1000.0
+	s.sensors["gpu-temp"].Value = gpuTemp * 1000.0
+	s.sensors["case-temp"].Value = caseTemp * 1000.0
+	s.sensors["nvme-temp"].Value = nvmeTemp * 1000.0
 
 	// 1. cpu-linear-curve (min 40, max 80, output 50 to 255)
 	var cpuCurveVal float64

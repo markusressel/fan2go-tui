@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fan2go-tui/internal/client"
 	"testing"
+
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
 
 type mockApiClient struct {
@@ -74,13 +76,13 @@ func TestPoller_FetchAndUpdate(t *testing.T) {
 	store := NewStore()
 	mockClient := &mockApiClient{
 		fans: map[string]*client.Fan{
-			"fan-1": {Config: client.FanConfig{ID: "fan-1"}, Rpm: 1200},
+			"fan-1": {Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: 1200}},
 		},
 		curves: map[string]*client.Curve{
-			"curve-1": {Config: client.CurveConfig{ID: "curve-1"}, Value: 100},
+			"curve-1": {Config: client.CurveConfig{ID: "curve-1"}, CurveValues: apiv1.CurveValues{Value: 100}},
 		},
 		sensors: map[string]*client.Sensor{
-			"sensor-1": {Config: client.SensorConfig{ID: "sensor-1"}, MovingAvg: 40000},
+			"sensor-1": {Config: client.SensorConfig{ID: "sensor-1"}, SensorValues: apiv1.SensorValues{Value: 40000}},
 		},
 	}
 
@@ -112,8 +114,8 @@ func TestPoller_FetchAndUpdate(t *testing.T) {
 	}
 
 	sensors := store.GetSensors()
-	if len(sensors) != 1 || sensors["sensor-1"].MovingAvg != 40000 {
-		t.Fatalf("expected sensor-1 with MovingAvg 40000")
+	if len(sensors) != 1 || sensors["sensor-1"].Value != 40000 {
+		t.Fatalf("expected sensor-1 with value 40000")
 	}
 }
 

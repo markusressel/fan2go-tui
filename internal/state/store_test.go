@@ -3,13 +3,15 @@ package state
 import (
 	"fan2go-tui/internal/client"
 	"testing"
+
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
 
 func TestStore_Fans(t *testing.T) {
 	store := NewStore()
 
 	fanMap := map[string]*client.Fan{
-		"fan-1": {Config: client.FanConfig{ID: "fan-1"}, Rpm: 1000, Pwm: 100},
+		"fan-1": {Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: 1000, Pwm: 100}},
 	}
 	store.UpdateFans(fanMap)
 
@@ -27,7 +29,7 @@ func TestStore_Fans(t *testing.T) {
 	}
 
 	// Update again
-	fanMap["fan-1"] = &client.Fan{Config: client.FanConfig{ID: "fan-1"}, Rpm: 1500, Pwm: 150}
+	fanMap["fan-1"] = &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: 1500, Pwm: 150}}
 	store.UpdateFans(fanMap)
 
 	fanState = store.GetFanState("fan-1")
@@ -37,7 +39,7 @@ func TestStore_Fans(t *testing.T) {
 
 	// Test max history truncation
 	store.maxHistory = 2
-	fanMap["fan-1"] = &client.Fan{Config: client.FanConfig{ID: "fan-1"}, Rpm: 2000, Pwm: 200}
+	fanMap["fan-1"] = &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: 2000, Pwm: 200}}
 	store.UpdateFans(fanMap)
 
 	fanState = store.GetFanState("fan-1")
@@ -59,7 +61,7 @@ func TestStore_Curves(t *testing.T) {
 	store := NewStore()
 
 	curveMap := map[string]*client.Curve{
-		"curve-1": {Config: client.CurveConfig{ID: "curve-1"}, Value: 120},
+		"curve-1": {Config: client.CurveConfig{ID: "curve-1"}, CurveValues: apiv1.CurveValues{Value: 120}},
 	}
 	store.UpdateCurves(curveMap)
 
@@ -83,12 +85,12 @@ func TestStore_Sensors(t *testing.T) {
 	store := NewStore()
 
 	sensorMap := map[string]*client.Sensor{
-		"sensor-1": {Config: client.SensorConfig{ID: "sensor-1"}, MovingAvg: 45000},
+		"sensor-1": {Config: client.SensorConfig{ID: "sensor-1"}, SensorValues: apiv1.SensorValues{Value: 45000}},
 	}
 	store.UpdateSensors(sensorMap)
 
 	sensors := store.GetSensors()
-	if len(sensors) != 1 || sensors["sensor-1"].MovingAvg != 45000 {
+	if len(sensors) != 1 || sensors["sensor-1"].Value != 45000 {
 		t.Fatalf("expected sensor-1 with moving avg 45000")
 	}
 
@@ -122,9 +124,9 @@ func TestStore_HasData(t *testing.T) {
 func TestStore_StatesAreCopies(t *testing.T) {
 	store := NewStore()
 	update := func(value int) {
-		store.UpdateFans(map[string]*client.Fan{"fan": {Config: client.FanConfig{ID: "fan"}, Rpm: value, Pwm: value}})
-		store.UpdateCurves(map[string]*client.Curve{"curve": {Config: client.CurveConfig{ID: "curve"}, Value: float64(value)}})
-		store.UpdateSensors(map[string]*client.Sensor{"sensor": {Config: client.SensorConfig{ID: "sensor"}, MovingAvg: float64(value)}})
+		store.UpdateFans(map[string]*client.Fan{"fan": {Config: client.FanConfig{ID: "fan"}, FanValues: apiv1.FanValues{Rpm: value, Pwm: value}}})
+		store.UpdateCurves(map[string]*client.Curve{"curve": {Config: client.CurveConfig{ID: "curve"}, CurveValues: apiv1.CurveValues{Value: float64(value)}}})
+		store.UpdateSensors(map[string]*client.Sensor{"sensor": {Config: client.SensorConfig{ID: "sensor"}, SensorValues: apiv1.SensorValues{Value: float64(value)}}})
 	}
 	update(1)
 

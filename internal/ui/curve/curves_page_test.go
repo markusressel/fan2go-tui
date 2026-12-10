@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 	"github.com/rivo/tview"
 )
 
@@ -90,7 +91,7 @@ func TestCurvesPage_ShortcutMap(t *testing.T) {
 func TestCurveListItemComponent_ScrollAndSetCurve(t *testing.T) {
 	app := tview.NewApplication()
 	curve := &client.Curve{
-		Value: 50.0,
+		CurveValues: apiv1.CurveValues{Value: 50.0},
 		Config: client.CurveConfig{
 			ID: "test-curve",
 			Linear: &client.LinearCurveConfig{
@@ -113,7 +114,7 @@ func TestCurveListItemComponent_ScrollAndSetCurve(t *testing.T) {
 
 	// Test SetCurve update
 	curve2 := &client.Curve{
-		Value: 75.0,
+		CurveValues: apiv1.CurveValues{Value: 75.0},
 		Config: client.CurveConfig{
 			ID: "test-curve",
 			Linear: &client.LinearCurveConfig{

@@ -30,7 +30,7 @@ type FanRpmCurveComponent struct {
 func NewFanRpmCurveComponent(application *tview.Application, fan *client.Fan) *FanRpmCurveComponent {
 	fanCurveData := map[int]float64{}
 	if fan != nil && fan.FanCurveData != nil {
-		fanCurveData = *fan.FanCurveData
+		fanCurveData = fan.FanCurveData
 	}
 
 	seriesValueProvider := graph.NewDiscreteIntSeriesValueProvider(fanCurveData)
@@ -143,7 +143,7 @@ func (c *FanRpmCurveComponent) syncCurveData() {
 
 	curveData := map[int]float64{}
 	if c.Fan != nil && c.Fan.FanCurveData != nil {
-		curveData = *c.Fan.FanCurveData
+		curveData = c.Fan.FanCurveData
 	}
 
 	c.seriesValueProvider.SetValues(curveData)

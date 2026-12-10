@@ -129,10 +129,10 @@ func TestApiClient_EndpointsAndErrors(t *testing.T) {
 		_, _ = w.Write([]byte(`{"value": 50, "config": {"id": "curve1"}}`))
 	})
 	mux.HandleFunc("/sensor", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"sensor1": {"name": "s1", "movingAvg": 45000, "config": {"id": "sensor1"}}}`))
+		_, _ = w.Write([]byte(`{"sensor1": {"label": "s1", "movingAvg": 45000, "stale": true, "configuration": {"id": "sensor1"}}}`))
 	})
 	mux.HandleFunc("/sensor/sensor1", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"name": "s1", "movingAvg": 45000, "config": {"id": "sensor1"}}`))
+		_, _ = w.Write([]byte(`{"label": "s1", "movingAvg": 45000, "configuration": {"id": "sensor1"}}`))
 	})
 	mux.HandleFunc("/error-500", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -170,12 +170,16 @@ func TestApiClient_EndpointsAndErrors(t *testing.T) {
 	// GetSensors
 	sensors, err := api.GetSensors()
 	if err != nil || sensors == nil || (*sensors)["sensor1"] == nil {
-		t.Errorf("GetSensors failed: %v, %v", sensors, err)
+		t.Fatalf("GetSensors failed: %v, %v", sensors, err)
+	}
+	// the REST form of a sensor ("configuration", "movingAvg") is converted
+	if s := (*sensors)["sensor1"]; s.Config.ID != "sensor1" || s.Value != 45000 || !s.Stale {
+		t.Errorf("GetSensors: unexpected sensor %+v", *s)
 	}
 
 	// GetSensor
 	sensor, err := api.GetSensor("sensor1")
-	if err != nil || sensor == nil || sensor.Name != "s1" {
+	if err != nil || sensor == nil || sensor.Label != "s1" || sensor.Value != 45000 {
 		t.Errorf("GetSensor failed: %v, %v", sensor, err)
 	}
 
@@ -190,5 +194,24 @@ func TestApiClient_EndpointsAndErrors(t *testing.T) {
 	_, err = doGet(http.DefaultClient, server.URL+"/error-500", dummy)
 	if err == nil || !strings.Contains(err.Error(), "Unexpected API status code") {
 		t.Errorf("expected 500 status code error, got %v", err)
+	}
+}
+
+func TestDoGetWithAnInvalidResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"cpu": `))
+	}))
+	defer server.Close()
+
+	var data map[string]*Fan
+	result, err := doGet(http.DefaultClient, server.URL, data)
+	if err == nil || result != nil {
+		t.Errorf("expected an error, got %v, %v", result, err)
+	}
+}
+
+func TestBaseUrl(t *testing.T) {
+	if actual, expected := BaseUrl("fe80::1%eth0", 9001), "http://[fe80::1%25eth0]:9001"; actual != expected {
+		t.Errorf("BaseUrl = %q, expected %q", actual, expected)
 	}
 }

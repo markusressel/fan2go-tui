@@ -59,7 +59,7 @@ func TestNewSimulator(t *testing.T) {
 	// Verify that we have fans with and without fan curve data
 	hasCurveDataCount := 0
 	for _, f := range fans {
-		if f.FanCurveData != nil && len(*f.FanCurveData) > 0 {
+		if len(f.FanCurveData) > 0 {
 			hasCurveDataCount++
 		}
 	}
@@ -100,7 +100,7 @@ func TestSimulator_Tick(t *testing.T) {
 
 	sensors := sim.GetSensors()
 	for id, s := range sensors {
-		tempC := s.MovingAvg / 1000.0
+		tempC := s.Value / 1000.0
 		if tempC < 10.0 || tempC > 110.0 {
 			t.Fatalf("sensor %s temp %f C out of reasonable range", id, tempC)
 		}
@@ -110,7 +110,7 @@ func TestSimulator_Tick(t *testing.T) {
 	currentCpuTemp, _ := sim.GetSensor("cpu-temp")
 
 	// Dynamic values should have evolved over 20 ticks
-	if currentCpuTemp.MovingAvg == initialCpuTemp.MovingAvg && currentCpuFan.Pwm == initialCpuFan.Pwm {
+	if currentCpuTemp.Value == initialCpuTemp.Value && currentCpuFan.Pwm == initialCpuFan.Pwm {
 		t.Logf("Note: values identical after ticks (could be coincidental, but expected to vary)")
 	}
 }

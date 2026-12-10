@@ -32,10 +32,7 @@ const (
 )
 
 func hasFanCurveData(fan *client.Fan) bool {
-	if fan == nil || fan.FanCurveData == nil {
-		return false
-	}
-	return len(*fan.FanCurveData) > 0
+	return fan != nil && len(fan.FanCurveData) > 0
 }
 
 func NewFanListItemComponent(application *tview.Application, fanState *state.FanState, onOpenCurve func(curveID string)) *FanListItemComponent {

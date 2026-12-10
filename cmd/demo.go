@@ -82,6 +82,7 @@ or with the '--ui' flag to launch the TUI directly connected to the simulated se
 			{Level: 0, Text: fmt.Sprintf("GET http://%s/fan      (Fans status & config)", addr)},
 			{Level: 0, Text: fmt.Sprintf("GET http://%s/curve    (Curves status & config)", addr)},
 			{Level: 0, Text: fmt.Sprintf("GET http://%s/sensor   (Sensors status & config)", addr)},
+			{Level: 0, Text: fmt.Sprintf("GET http://%s/stream/  (Event stream of the push API)", addr)},
 		}).Render()
 		pterm.Println()
 		pterm.Info.Println("Simulating 4 fans, 4 curves, and 4 sensors with dynamic realistic data.")
