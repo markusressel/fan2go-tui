@@ -5,6 +5,7 @@ import (
 	"fan2go-tui/internal/ui/txwidgets"
 	"strings"
 
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 	"github.com/rivo/tview"
 )
 
@@ -12,6 +13,9 @@ type FanInfoComponent struct {
 	application *tview.Application
 
 	Fan *client.Fan
+	// Controller and Warnings are shown above the config, see SetStatus
+	Controller *apiv1.ControllerState
+	Warnings   []apiv1.WarningEntry
 
 	layout *tview.Flex
 
@@ -58,6 +62,12 @@ func (c *FanInfoComponent) SetFan(fan *client.Fan) {
 	c.refresh()
 }
 
+// SetStatus sets the state of the controller of the fan and the warnings about it, shown from the next SetFan on.
+func (c *FanInfoComponent) SetStatus(controller *apiv1.ControllerState, warnings []apiv1.WarningEntry) {
+	c.Controller = controller
+	c.Warnings = warnings
+}
+
 func (c *FanInfoComponent) refresh() {
 	if c.Fan == nil {
 		c.configComponent.SetSections(nil)
@@ -65,7 +75,7 @@ func (c *FanInfoComponent) refresh() {
 	}
 
 	config := c.Fan.Config
-	c.configComponent.SetSections(txwidgets.FanConfigSections(config))
+	c.configComponent.SetSections(append(txwidgets.StatusSections(c.Controller, c.Warnings), txwidgets.FanConfigSections(config)...))
 }
 
 func (c *FanInfoComponent) ScrollHorizontal(delta int) {

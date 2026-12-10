@@ -65,6 +65,7 @@ func (c *SensorListItemComponent) SetSensor(sensorState *state.SensorState) {
 }
 
 func (c *SensorListItemComponent) refresh() {
+	c.sensorInfoComponent.SetWarnings(c.SensorState.Warnings)
 	c.sensorInfoComponent.SetSensor(c.SensorState.Sensor)
 	c.sensorGraphComponent.SetSensor(c.SensorState)
 }

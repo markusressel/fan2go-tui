@@ -121,6 +121,7 @@ func (c *FanListItemComponent) SetFan(fanState *state.FanState) {
 
 func (c *FanListItemComponent) refresh() {
 	if c.fanInfoComponent != nil {
+		c.fanInfoComponent.SetStatus(c.FanState.Controller, c.FanState.Warnings)
 		c.fanInfoComponent.SetFan(c.FanState.Fan)
 	}
 	if c.fanGraphComponent != nil {

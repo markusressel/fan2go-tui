@@ -4,6 +4,7 @@ import (
 	"fan2go-tui/internal/client"
 	"fan2go-tui/internal/ui/txwidgets"
 
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 	"github.com/rivo/tview"
 )
 
@@ -11,6 +12,8 @@ type SensorInfoComponent struct {
 	application *tview.Application
 
 	Sensor *client.Sensor
+	// Warnings are shown above the config, see SetWarnings
+	Warnings []apiv1.WarningEntry
 
 	layout *tview.Flex
 
@@ -47,6 +50,11 @@ func (c *SensorInfoComponent) SetSensor(sensor *client.Sensor) {
 	c.refresh()
 }
 
+// SetWarnings sets the warnings about the sensor, shown from the next SetSensor on.
+func (c *SensorInfoComponent) SetWarnings(warnings []apiv1.WarningEntry) {
+	c.Warnings = warnings
+}
+
 func (c *SensorInfoComponent) refresh() {
 	if c.Sensor == nil {
 		c.configComponent.SetSections(nil)
@@ -54,7 +62,7 @@ func (c *SensorInfoComponent) refresh() {
 	}
 
 	config := c.Sensor.Config
-	c.configComponent.SetSections(txwidgets.SensorConfigSections(config))
+	c.configComponent.SetSections(append(txwidgets.StatusSections(nil, c.Warnings), txwidgets.SensorConfigSections(config)...))
 }
 
 func (c *SensorInfoComponent) ScrollHorizontal(delta int) {

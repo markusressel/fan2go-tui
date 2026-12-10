@@ -65,6 +65,7 @@ func (c *CurveListItemComponent) SetCurve(curveState *state.CurveState) {
 }
 
 func (c *CurveListItemComponent) refresh() {
+	c.curveInfoComponent.SetWarnings(c.CurveState.Warnings)
 	c.curveInfoComponent.SetCurve(c.CurveState.Curve)
 	c.curveGraphComponent.SetCurve(c.CurveState)
 }

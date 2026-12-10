@@ -143,10 +143,13 @@ func (w *ConfigInfoComponent) SetSections(sections []ConfigInfoSection) {
 		if strings.EqualFold(section.headerTitle, "General") || strings.EqualFold(section.sectionTitle, "General") {
 			return 0
 		}
-		if strings.EqualFold(section.sectionTitle, "Source") || strings.EqualFold(section.sectionTitle, "Curve") {
+		if section.sectionTitle == StatusSectionTitle {
 			return 1
 		}
-		return 2
+		if strings.EqualFold(section.sectionTitle, "Source") || strings.EqualFold(section.sectionTitle, "Curve") {
+			return 2
+		}
+		return 3
 	}
 
 	sort.SliceStable(renderSections, func(i, j int) bool {
