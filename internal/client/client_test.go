@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
@@ -255,5 +256,36 @@ func TestApiClient_GetWarningsOfAnOlderDaemon(t *testing.T) {
 
 	if !errors.Is(err, ErrNotFound) || warnings != nil {
 		t.Errorf("expected ErrNotFound, got %v, %v", warnings, err)
+	}
+}
+
+func TestApiClient_GetControllers(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/controller", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"cpu": {"fanId": "cpu", "state": "running", "since": "2026-12-11T01:00:00Z"},
+			"case": {"fanId": "case", "state": "failed", "since": "2026-12-11T01:00:00Z", "error": "stuck"}}`))
+	})
+
+	controllers, err := newTestApiClient(t, mux).GetControllers()
+
+	if err != nil {
+		t.Fatalf("GetControllers: %v", err)
+	}
+	since := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	expected := map[string]apiv1.ControllerState{
+		"cpu":  {State: "running", Since: since},
+		"case": {State: "failed", Since: since, Error: "stuck"},
+	}
+	if !reflect.DeepEqual(*controllers, expected) {
+		t.Errorf("GetControllers = %v, expected %v", *controllers, expected)
+	}
+}
+
+// A daemon without the controller API answers /controller with 404.
+func TestApiClient_GetControllersOfAnOlderDaemon(t *testing.T) {
+	controllers, err := newTestApiClient(t, http.NotFoundHandler()).GetControllers()
+
+	if !errors.Is(err, ErrNotFound) || controllers != nil {
+		t.Errorf("expected ErrNotFound, got %v, %v", controllers, err)
 	}
 }

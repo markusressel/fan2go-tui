@@ -227,6 +227,13 @@ func (s *Simulator) controllers() map[string]apiv1.ControllerState {
 	return result
 }
 
+// Controllers returns the state of the controller of each fan, see controllers.
+func (s *Simulator) Controllers() map[string]apiv1.ControllerState {
+	s.mutex.RLock()
+	defer s.mutex.RUnlock()
+	return s.controllers()
+}
+
 // Warnings returns the current warnings and a number that changes whenever they change.
 func (s *Simulator) Warnings() ([]apiv1.WarningEntry, uint64) {
 	s.mutex.RLock()

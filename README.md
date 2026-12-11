@@ -39,9 +39,9 @@ the fans and of the warnings as they happen. The info panels show the state of t
   the whole 15 minutes in 30 columns). Zooming is instant and keeps all values. Times without values (e.g. while
   fan2go-tui was not connected; the daemon records only while a client is connected) are gaps in the graphs.
 * The push API needs the fan2go release that includes it. With an older daemon (no `/stream/`), fan2go-tui falls back
-  to polling the REST API (`/fan`, `/curve`, `/sensor`, `/warnings`) every `ui.updateInterval` (500ms by default). It
-  remembers that until it is restarted, and tries the event stream again every 5 minutes. Controller states and the
-  history of the daemon are only shown with the push API.
+  to polling the REST API (`/fan`, `/curve`, `/sensor`, `/warnings`, `/controller`) every `ui.updateInterval` (500ms
+  by default). It remembers that until it is restarted, and tries the event stream again every 5 minutes. The history
+  of the daemon is only shown with the push API, controller states only with the push API or `/controller`.
 * When the connection is lost (e.g. the daemon restarts or reloads its config), fan2go-tui shows it in the header and
   reconnects after 0.5s, doubling the delay up to 5s. The graphs keep their values across reconnects, and the history
   of the daemon fills the time in between.

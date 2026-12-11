@@ -2,6 +2,7 @@ package state
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
@@ -261,5 +262,26 @@ func TestStore_SnapshotWithoutWarnings(t *testing.T) {
 	_ = store.ApplySnapshot(snapshot)
 	if count, supported := store.GetWarningCount(); count != 0 || !supported {
 		t.Errorf("expected no warnings of a daemon with the warnings API, got %d (supported: %v)", count, supported)
+	}
+}
+
+// The controller states polled from /controller replace those of the stream, and nil (a daemon without the
+// controller API) removes them.
+func TestStore_SetControllers(t *testing.T) {
+	store := NewStore()
+	_ = store.ApplySnapshot(testSnapshot())
+	since := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	controllers := map[string]apiv1.ControllerState{"cpu-fan": {State: "failed", Since: since, Error: "stuck"}}
+	store.SetControllers(controllers)
+	controllers["cpu-fan"] = apiv1.ControllerState{State: "changed"}
+
+	expected := &apiv1.ControllerState{State: "failed", Since: since, Error: "stuck"}
+	if controller := store.GetFanState("cpu-fan").Controller; !reflect.DeepEqual(controller, expected) {
+		t.Errorf("expected the controller state %+v, got %+v", expected, controller)
+	}
+
+	store.SetControllers(nil)
+	if controller := store.GetFanState("cpu-fan").Controller; controller != nil {
+		t.Errorf("expected no controller state, got %+v", controller)
 	}
 }

@@ -34,12 +34,13 @@ daemon: it shows the fans, curves and sensors of the daemon, with graphs of thei
   (`RestSensor`: `configuration`, `movingAvg`).
 - `internal/state/`: the data of the daemon. `DataSource` keeps the `Store` up to date from the event stream
   (`GET /stream/`: snapshot, history, values, fan and warnings events; the values of every control cycle), reconnects
-  with a backoff, and falls back to `Poller` (polls fans, curves, sensors and `/warnings` in parallel, every
-  `ui.updateInterval`) if the daemon has no stream. `Store` keeps the values of the last 15 minutes (`Retention`) as `Samples` (times and
-  values) per series (`FanState.Rpm`/`Pwm`, `CurveState.History`, `SensorState.History`), merges the history of the
-  daemon in front of them, and keeps the controller states and the warnings (one list of `apiv1.WarningEntry` from
-  either path, nil for a daemon without the warnings API; the states get the warnings of their item).
-  `Samples.Buckets` computes the columns of the graphs (the mean per time bucket of the zoom).
+  with a backoff, and falls back to `Poller` (polls fans, curves, sensors, `/warnings` and `/controller` in parallel,
+  every `ui.updateInterval`) if the daemon has no stream. `Store` keeps the values of the last 15 minutes (`Retention`)
+  as `Samples` (times and values) per series (`FanState.Rpm`/`Pwm`, `CurveState.History`, `SensorState.History`), merges
+  the history of the daemon in front of them, and keeps the controller states (from either path, none for an old daemon
+  without `/controller`) and the warnings (one list of `apiv1.WarningEntry` from either path, nil for a daemon without
+  the warnings API; the states get the warnings of their item). `Samples.Buckets` computes the columns of the graphs
+  (the mean per time bucket of the zoom).
 - `internal/uistate/`: what the application remembers between runs (`$XDG_STATE_HOME/fan2go-tui/state.json`): the
   page and the selections per daemon address, toggles. Namespaced JSON values, saving is debounced, several instances
   share the file (see the package comment). `uistate.Current` is nil in tests unless set, then nothing is saved.

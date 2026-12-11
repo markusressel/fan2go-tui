@@ -10,7 +10,7 @@ import (
 const StatusSectionTitle = "Status"
 
 // StatusSections returns a section with the state of the controller of a fan, or none if it is unknown (nil, e.g.
-// when the data is polled from a daemon without the push API). The warnings about an item are shown above its
+// when the data is polled from a daemon without GET /controller/). The warnings about an item are shown above its
 // configuration instead, see WarningsComponent.
 func StatusSections(controller *apiv1.ControllerState) []ConfigInfoSection {
 	var fields []ConfigInfoField

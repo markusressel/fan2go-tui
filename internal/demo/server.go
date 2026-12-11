@@ -83,6 +83,7 @@ func (s *Server) createMux() http.Handler {
 	mux.HandleFunc("GET /sensor/{id}", s.handleSensor)
 
 	mux.HandleFunc("GET /warnings", s.handleWarnings)
+	mux.HandleFunc("GET /controller", s.handleControllers)
 	mux.HandleFunc("GET "+apiv1.StreamPath, s.handleStream)
 
 	mux.HandleFunc("GET /", s.handleIndex)
@@ -259,6 +260,22 @@ func (s *Server) handleWarnings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, warnings)
 }
 
+// restControllerState is an entry of /controller of fan2go: the state of the controller with the ID of its fan.
+type restControllerState struct {
+	FanId string `json:"fanId"`
+	apiv1.ControllerState
+}
+
+// handleControllers returns the state of the controller of each fan, by the ID of the fan, like /controller of fan2go.
+func (s *Server) handleControllers(w http.ResponseWriter, r *http.Request) {
+	controllers := s.simulator.Controllers()
+	result := make(map[string]restControllerState, len(controllers))
+	for id, controller := range controllers {
+		result[id] = restControllerState{FanId: id, ControllerState: controller}
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
@@ -276,6 +293,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 			"/sensor",
 			"/sensor/{id}",
 			"/warnings",
+			"/controller",
 			apiv1.StreamPath,
 		},
 	})

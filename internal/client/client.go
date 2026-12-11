@@ -305,6 +305,10 @@ type Fan2goApiClient interface {
 	// GetWarnings returns the current warnings of all fans, sensors and curves. ErrNotFound if the daemon has no
 	// warnings API (before fan2go added it).
 	GetWarnings() (*[]apiv1.WarningEntry, error)
+
+	// GetControllers returns the state of the controller of each fan, by the ID of the fan. ErrNotFound if the daemon
+	// has no controller API (before fan2go added it).
+	GetControllers() (*map[string]apiv1.ControllerState, error)
 }
 
 const (
@@ -439,6 +443,14 @@ func (client *Fan2goApiClientEcho) GetWarnings() (*[]apiv1.WarningEntry, error) 
 	url := client.endpointUrl("warnings")
 
 	var data []apiv1.WarningEntry
+	return doGet(client.webclient, url, data)
+}
+
+func (client *Fan2goApiClientEcho) GetControllers() (*map[string]apiv1.ControllerState, error) {
+	url := client.endpointUrl("controller")
+
+	// the entries also have the ID of their fan ("fanId"), which is the key already
+	var data map[string]apiv1.ControllerState
 	return doGet(client.webclient, url, data)
 }
 

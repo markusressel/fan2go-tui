@@ -3,7 +3,9 @@ package state
 import (
 	"errors"
 	"fan2go-tui/internal/client"
+	"reflect"
 	"testing"
+	"time"
 
 	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
@@ -14,12 +16,16 @@ type mockApiClient struct {
 	sensorsErr error
 	// warningsErr is returned by GetWarnings, e.g. client.ErrNotFound for a daemon without the warnings API
 	warningsErr error
+	// controllersErr is returned by GetControllers, e.g. client.ErrNotFound for a daemon without the controller API
+	controllersErr error
 
 	fans    map[string]*client.Fan
 	curves  map[string]*client.Curve
 	sensors map[string]*client.Sensor
 	// warnings is nil for a daemon that answers /warnings with null
 	warnings []apiv1.WarningEntry
+	// controllers are the states of the controllers by the ID of their fan
+	controllers map[string]apiv1.ControllerState
 }
 
 func (m *mockApiClient) GetFans() (*map[string]*client.Fan, error) {
@@ -81,6 +87,13 @@ func (m *mockApiClient) GetWarnings() (*[]apiv1.WarningEntry, error) {
 		return nil, m.warningsErr
 	}
 	return &m.warnings, nil
+}
+
+func (m *mockApiClient) GetControllers() (*map[string]apiv1.ControllerState, error) {
+	if m.controllersErr != nil {
+		return nil, m.controllersErr
+	}
+	return &m.controllers, nil
 }
 
 func TestPoller_FetchAndUpdate(t *testing.T) {
@@ -218,5 +231,84 @@ func TestPoller_FetchAndUpdate_WarningsError(t *testing.T) {
 	}
 	if count, supported := store.GetWarningCount(); count != 1 || !supported {
 		t.Fatalf("expected the last warning, got %d (supported: %v)", count, supported)
+	}
+}
+
+func TestPoller_FetchAndUpdate_Controllers(t *testing.T) {
+	since := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	fans := map[string]*client.Fan{
+		"fan-1": {Config: client.FanConfig{ID: "fan-1"}},
+		"fan-2": {Config: client.FanConfig{ID: "fan-2"}},
+	}
+	for _, test := range []struct {
+		name     string
+		client   *mockApiClient
+		expected map[string]*apiv1.ControllerState
+	}{
+		{
+			name: "controllers",
+			client: &mockApiClient{fans: fans, controllers: map[string]apiv1.ControllerState{
+				"fan-1": {State: "running", Since: since},
+				"fan-2": {State: "failed", Since: since, Error: "pwm not writable"},
+			}},
+			expected: map[string]*apiv1.ControllerState{
+				"fan-1": {State: "running", Since: since},
+				"fan-2": {State: "failed", Since: since, Error: "pwm not writable"},
+			},
+		},
+		{
+			name:     "daemon without the controller API",
+			client:   &mockApiClient{fans: fans, controllersErr: client.ErrNotFound},
+			expected: map[string]*apiv1.ControllerState{"fan-1": nil, "fan-2": nil},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := NewStore()
+			var passedErr error
+			NewPoller(test.client, store, func(err error) { passedErr = err }).FetchAndUpdate()
+
+			if passedErr != nil {
+				t.Fatalf("expected no error, got: %v", passedErr)
+			}
+			for id, expected := range test.expected {
+				fan := store.GetFanState(id)
+				if fan == nil {
+					t.Fatalf("expected the fan %s", id)
+				}
+				if !reflect.DeepEqual(fan.Controller, expected) {
+					t.Errorf("expected the controller state %+v of %s, got %+v", expected, id, fan.Controller)
+				}
+			}
+		})
+	}
+}
+
+// A daemon updated to one without the controller API (404) shows no controller states anymore. Other errors of
+// /controller are not reported and keep the last states, like those of /warnings.
+func TestPoller_FetchAndUpdate_ControllersError(t *testing.T) {
+	fans := map[string]*client.Fan{"fan-1": {Config: client.FanConfig{ID: "fan-1"}}}
+	for _, test := range []struct {
+		name     string
+		err      error
+		expected *apiv1.ControllerState
+	}{
+		{name: "connection reset", err: errors.New("connection reset"), expected: &apiv1.ControllerState{State: "running"}},
+		{name: "not found", err: client.ErrNotFound},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := NewStore()
+			store.SetControllers(map[string]apiv1.ControllerState{"fan-1": {State: "running"}})
+			mockClient := &mockApiClient{fans: fans, controllersErr: test.err}
+
+			var passedErr error
+			NewPoller(mockClient, store, func(err error) { passedErr = err }).FetchAndUpdate()
+
+			if passedErr != nil {
+				t.Fatalf("expected no error, got: %v", passedErr)
+			}
+			if fan := store.GetFanState("fan-1"); !reflect.DeepEqual(fan.Controller, test.expected) {
+				t.Errorf("expected the controller state %+v, got %+v", test.expected, fan.Controller)
+			}
+		})
 	}
 }

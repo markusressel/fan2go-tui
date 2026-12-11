@@ -96,6 +96,16 @@ func TestServer_IntegrationWithApiClient(t *testing.T) {
 		t.Fatalf("unexpected warnings: %v", warnings)
 	}
 
+	// 7b. GetControllers: the controllers of all fans run
+	controllers, err := apiClient.GetControllers()
+	if err != nil {
+		t.Fatalf("GetControllers failed: %v", err)
+	}
+	if controllers == nil || len(*controllers) != 4 || (*controllers)["cpu-fan"].State != "running" ||
+		(*controllers)["cpu-fan"].Since.IsZero() {
+		t.Fatalf("unexpected controllers: %v", controllers)
+	}
+
 	// 8. Nonexistent items
 	_, err = apiClient.GetFan("nonexistent-fan")
 	if err == nil {

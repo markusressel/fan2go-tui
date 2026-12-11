@@ -24,7 +24,7 @@ func NewPoller(apiClient client.Fan2goApiClient, store *Store, onUpdate func(err
 
 func (p *Poller) FetchAndUpdate() {
 	var wg sync.WaitGroup
-	wg.Add(4)
+	wg.Add(5)
 
 	var fanErr, curveErr, sensorErr error
 
@@ -63,6 +63,11 @@ func (p *Poller) FetchAndUpdate() {
 		p.fetchWarnings()
 	}()
 
+	go func() {
+		defer wg.Done()
+		p.fetchControllers()
+	}()
+
 	wg.Wait()
 	if p.onUpdate != nil {
 		var combinedErr error
@@ -91,5 +96,17 @@ func (p *Poller) fetchWarnings() {
 		} else {
 			p.store.SetWarnings(*warnings)
 		}
+	}
+}
+
+// fetchControllers updates the states of the controllers in the store, see fetchWarnings for its errors. A daemon
+// without the controller API (404) shows no controller states.
+func (p *Poller) fetchControllers() {
+	controllers, err := p.apiClient.GetControllers()
+	switch {
+	case errors.Is(err, client.ErrNotFound):
+		p.store.SetControllers(nil)
+	case err == nil && controllers != nil:
+		p.store.SetControllers(*controllers)
 	}
 }

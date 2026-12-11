@@ -20,7 +20,8 @@ type FanState struct {
 	Rpm Samples
 	Pwm Samples
 
-	// Controller is the state of the controller of the fan, nil if unknown (e.g. when polling).
+	// Controller is the state of the controller of the fan, nil if unknown (e.g. when polling a daemon without
+	// GET /controller/).
 	Controller *apiv1.ControllerState
 	// Warnings are the current warnings about the fan.
 	Warnings []apiv1.WarningEntry
@@ -343,6 +344,17 @@ func (s *Store) ApplyFan(update *apiv1.FanUpdate) error {
 	}
 	fs.Fan = fan
 	return err
+}
+
+// SetControllers replaces the states of the controllers of all fans (by the ID of the fan), from GET /controller/
+// when polling. nil (a daemon without the controller API) leaves the fans without a controller state.
+func (s *Store) SetControllers(controllers map[string]apiv1.ControllerState) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.controllers = make(map[string]apiv1.ControllerState, len(controllers))
+	for id, controller := range controllers {
+		s.controllers[id] = controller
+	}
 }
 
 // SetWarnings replaces all current warnings of the daemon, from a warnings event of the push API or /warnings of the
