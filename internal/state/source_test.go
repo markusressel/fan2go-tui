@@ -60,7 +60,8 @@ func eventually(t *testing.T, condition func() bool, format string, args ...any)
 }
 
 // sseServer is a fan2go daemon that speaks the event stream: handle is called for every connection (counted from 1)
-// with a function that sends an event; the connection ends when handle returns.
+// with a function that sends an event (or, with the type pingEvent, a keep-alive comment); the connection ends when
+// handle returns.
 type sseServer struct {
 	*httptest.Server
 	connections atomic.Int32
@@ -84,6 +85,11 @@ func newSseServer(t *testing.T, handle func(connection int, r *http.Request, sen
 		w.WriteHeader(http.StatusOK)
 		w.(http.Flusher).Flush()
 		send := func(eventType string, data any) {
+			if eventType == pingEvent {
+				_, _ = fmt.Fprint(w, ": ping\n\n")
+				w.(http.Flusher).Flush()
+				return
+			}
 			payload, err := json.Marshal(data)
 			if err != nil {
 				t.Errorf("marshal: %v", err)
@@ -294,9 +300,12 @@ func TestDataSource_ThrottlesUpdatesOfValues(t *testing.T) {
 	source.SetTiming(testTiming)
 	source.now = func() time.Time { return now }
 	source.sleep = func(context.Context, time.Duration) {}
+	var scheduled scheduledRedraws
+	source.afterFunc = scheduled.afterFunc
 	source.Run(ctx)
 
-	// the snapshot, the history, the values events at 150ms, 300ms, 450ms (10 events in 500ms) and the warnings
+	// the snapshot, the history, the values events at 150ms, 300ms, 450ms (10 events in 500ms) and the warnings, which
+	// also cancels the redraw scheduled for the skipped event at 500ms
 	if count, _ := u.get(); count != 7 { // + the error that ended the fake stream
 		t.Errorf("expected 7 updates, got %d", count)
 	}
@@ -425,5 +434,120 @@ func TestDataSource_ReconnectsAnIdleStream(t *testing.T) {
 	_, errs := u.get()
 	if len(errs) == 0 || !errors.Is(errs[0], errIdle) {
 		t.Errorf("expected the idle stream to be reported, got %v", errs)
+	}
+}
+
+// pingEvent makes the send function of an sseServer send a keep-alive comment.
+const pingEvent = ":ping"
+
+// scheduledRedraws is a DataSource.afterFunc that records the calls instead of running them.
+type scheduledRedraws struct {
+	mutex   sync.Mutex
+	delays  []time.Duration
+	funcs   []func()
+	stopped []bool
+}
+
+func (r *scheduledRedraws) afterFunc(d time.Duration, f func()) func() bool {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	i := len(r.funcs)
+	r.delays = append(r.delays, d)
+	r.funcs = append(r.funcs, f)
+	r.stopped = append(r.stopped, false)
+	return func() bool {
+		r.mutex.Lock()
+		defer r.mutex.Unlock()
+		r.stopped[i] = true
+		return true
+	}
+}
+
+// The values of a values event that came too soon after the last redraw are drawn at the end of the redraw interval,
+// also if no event follows.
+func TestDataSource_RedrawsSkippedValues(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	now := time.Now()
+	var scheduled scheduledRedraws
+	var u updates
+	stream := &fakeStream{cancel: cancel, script: []func(func(apiv1.Event) error) error{
+		func(onEvent func(apiv1.Event) error) error {
+			_ = onEvent(apiv1.Event{Type: apiv1.EventSnapshot, Snapshot: testSnapshot()})
+			// drawn: 150ms after the snapshot
+			now = now.Add(150 * time.Millisecond)
+			_ = onEvent(apiv1.Event{Type: apiv1.EventValues, Values: testValues(2, 2)})
+			// skipped twice: 50ms and 100ms after the last redraw; one redraw is scheduled, 150ms after the last one
+			now = now.Add(50 * time.Millisecond)
+			_ = onEvent(apiv1.Event{Type: apiv1.EventValues, Values: testValues(3, 3)})
+			now = now.Add(50 * time.Millisecond)
+			_ = onEvent(apiv1.Event{Type: apiv1.EventValues, Values: testValues(4, 4)})
+
+			scheduled.mutex.Lock()
+			if len(scheduled.funcs) != 1 || scheduled.delays[0] != 100*time.Millisecond {
+				t.Errorf("expected one redraw scheduled in 100ms, got %v", scheduled.delays)
+			}
+			redraw := scheduled.funcs[0]
+			scheduled.mutex.Unlock()
+
+			// the daemon pauses: the scheduled redraw draws the last values
+			before, _ := u.get()
+			now = now.Add(100 * time.Millisecond)
+			redraw()
+			if after, _ := u.get(); after != before+1 {
+				t.Errorf("expected the scheduled redraw to call onUpdate")
+			}
+			// a second call (e.g. a timer that fired while it was stopped) does nothing
+			redraw()
+			if after, _ := u.get(); after != before+1 {
+				t.Errorf("expected only one redraw")
+			}
+			// a values event right after the scheduled redraw is skipped and schedules the next one
+			now = now.Add(10 * time.Millisecond)
+			_ = onEvent(apiv1.Event{Type: apiv1.EventValues, Values: testValues(5, 5)})
+			return errors.New("connection reset")
+		},
+	}}
+	source := NewDataSource(stream, &mockApiClient{}, NewStore(), time.Second, u.onUpdate)
+	source.SetTiming(testTiming)
+	source.now = func() time.Time { return now }
+	source.sleep = func(context.Context, time.Duration) {}
+	source.afterFunc = scheduled.afterFunc
+	source.Run(ctx)
+
+	scheduled.mutex.Lock()
+	defer scheduled.mutex.Unlock()
+	if len(scheduled.funcs) != 2 || !scheduled.stopped[1] {
+		t.Errorf("expected a second redraw that is stopped when Run returns, got %d scheduled, stopped %v", len(scheduled.funcs), scheduled.stopped)
+	}
+}
+
+// A daemon whose control cycle is longer than the idle timeout keeps the stream alive with its pings.
+func TestDataSource_PingsKeepTheStreamAlive(t *testing.T) {
+	server := newSseServer(t, func(connection int, r *http.Request, send func(string, any)) {
+		send(apiv1.EventSnapshot, testSnapshot())
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-ticker.C:
+				send(pingEvent, nil)
+			}
+		}
+	})
+	store := NewStore()
+	var u updates
+	source := NewDataSource(server.streamClient(), &mockApiClient{}, store, time.Millisecond, u.onUpdate)
+	timing := testTiming
+	timing.IdleTimeout = 50 * time.Millisecond
+	source.SetTiming(timing)
+	runSource(t, source)
+
+	eventually(t, store.HasData, "expected the snapshot")
+	time.Sleep(300 * time.Millisecond)
+	if connections := server.connections.Load(); connections != 1 {
+		t.Errorf("expected the pings to keep the first connection, got %d connections", connections)
 	}
 }

@@ -25,7 +25,8 @@ type Timing struct {
 	// FallbackRetry is how long the data source polls after the daemon turned out to have no event stream, before it
 	// tries the stream again.
 	FallbackRetry time.Duration
-	// IdleTimeout is the time without an event after which the stream is considered dead and reconnected.
+	// IdleTimeout is the time without an event or a keep-alive ping after which the stream is considered dead and
+	// reconnected. The daemon pings every apiv1.PingInterval, also when its control cycle is longer than that.
 	IdleTimeout time.Duration
 	// RedrawInterval is the shortest time between two calls of onUpdate for values events, so the UI redraws at most
 	// about 1 / RedrawInterval times per second however short the control cycle of the daemon is. Other events call
@@ -38,7 +39,7 @@ var DefaultTiming = Timing{
 	InitialBackoff: 500 * time.Millisecond,
 	MaxBackoff:     5 * time.Second,
 	FallbackRetry:  5 * time.Minute,
-	IdleTimeout:    15 * time.Second,
+	IdleTimeout:    2*apiv1.PingInterval + 5*time.Second,
 	RedrawInterval: 200 * time.Millisecond,
 }
 
@@ -61,14 +62,18 @@ type DataSource struct {
 	// pollInterval is the time between two polls of a daemon without the push API
 	pollInterval time.Duration
 
-	// now and sleep can be replaced in tests
+	// now, sleep and afterFunc can be replaced in tests
 	now   func() time.Time
 	sleep func(ctx context.Context, d time.Duration)
+	// afterFunc calls f after d on its own goroutine, like time.AfterFunc, and returns a function that stops it
+	afterFunc func(d time.Duration, f func()) (stop func() bool)
 
 	mutex sync.Mutex
 	// fallbackUntil is when to try the event stream again after the daemon had none
 	fallbackUntil time.Time
 	lastNotify    time.Time
+	// stopRedraw stops the scheduled redraw of values events that notify skipped, nil if none is scheduled
+	stopRedraw func() bool
 }
 
 // NewDataSource creates a data source that connects with stream, and polls with apiClient if the daemon has no event
@@ -92,6 +97,9 @@ func NewDataSource(stream StreamClient, apiClient client.Fan2goApiClient, store 
 		pollInterval: pollInterval,
 		now:          time.Now,
 		sleep:        sleepContext,
+		afterFunc: func(d time.Duration, f func()) func() bool {
+			return time.AfterFunc(d, f).Stop
+		},
 	}
 }
 
@@ -122,6 +130,7 @@ func (s *DataSource) polling() bool {
 
 // Run keeps the store up to date until ctx is done.
 func (s *DataSource) Run(ctx context.Context) {
+	defer s.cancelRedraw()
 	backoff := s.timing.InitialBackoff
 	for ctx.Err() == nil {
 		if s.Polling() {
@@ -165,7 +174,10 @@ func (s *DataSource) runStream(ctx context.Context, backoff *time.Duration) erro
 	idleTimer := time.AfterFunc(idleTimeout, func() { cancel(errIdle) })
 	defer idleTimer.Stop()
 
-	err := s.stream.Stream(streamCtx, streamOptions, func(event apiv1.Event) error {
+	opts := streamOptions
+	// a daemon with a control cycle of apiv1.PingInterval or longer sends no event for longer than IdleTimeout
+	opts.OnPing = func() { idleTimer.Reset(idleTimeout) }
+	err := s.stream.Stream(streamCtx, opts, func(event apiv1.Event) error {
 		idleTimer.Reset(idleTimeout)
 		s.applyEvent(event, backoff)
 		return nil
@@ -212,14 +224,48 @@ func (s *DataSource) applyEvent(event apiv1.Event, backoff *time.Duration) {
 
 // notify calls onUpdate, for values events (force false) only if the last call is at least about one
 // Timing.RedrawInterval ago. The tolerance of a quarter keeps events that arrive exactly once per RedrawInterval
-// (with some jitter) from skipping every second redraw.
+// (with some jitter) from skipping every second redraw. A skipped values event schedules a redraw at the end of the
+// interval, so its values are drawn even if no event follows (e.g. the daemon pauses).
 func (s *DataSource) notify(force bool) {
+	s.mutex.Lock()
 	now := s.now()
-	if !force && now.Sub(s.lastNotify) < s.timing.RedrawInterval*3/4 {
+	if wait := s.timing.RedrawInterval*3/4 - now.Sub(s.lastNotify); !force && wait > 0 {
+		if s.stopRedraw == nil {
+			s.stopRedraw = s.afterFunc(wait, s.redrawSkipped)
+		}
+		s.mutex.Unlock()
 		return
 	}
 	s.lastNotify = now
+	s.cancelRedrawLocked()
+	s.mutex.Unlock()
 	s.onUpdate(nil)
+}
+
+// redrawSkipped calls onUpdate for the values events notify skipped, unless a redraw happened in the meantime.
+func (s *DataSource) redrawSkipped() {
+	s.mutex.Lock()
+	if s.stopRedraw == nil {
+		s.mutex.Unlock()
+		return
+	}
+	s.stopRedraw = nil
+	s.lastNotify = s.now()
+	s.mutex.Unlock()
+	s.onUpdate(nil)
+}
+
+func (s *DataSource) cancelRedraw() {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.cancelRedrawLocked()
+}
+
+func (s *DataSource) cancelRedrawLocked() {
+	if s.stopRedraw != nil {
+		s.stopRedraw()
+		s.stopRedraw = nil
+	}
 }
 
 // poll polls the REST API every poll interval until the time to try the event stream again.
