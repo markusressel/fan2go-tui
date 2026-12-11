@@ -2,6 +2,8 @@ package state
 
 import (
 	"fmt"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -186,4 +188,75 @@ func TestStore_ApplyHistoryKeepsTheRetention(t *testing.T) {
 	if fan := store.GetFanState("cpu-fan"); offsets(fan.Rpm) != fmt.Sprintf("%d -1 0", -retention) {
 		t.Errorf("expected the samples of the last %v, got %v", Retention, offsets(fan.Rpm))
 	}
+}
+
+// The samples the getters return share their arrays with the store, which keeps appending, trimming and merging the
+// history in: under -race, readers that keep and read them while the store changes must see neither a data race nor
+// a change of the samples they got.
+func TestStore_SamplesSharedWithReaders(t *testing.T) {
+	store := NewStore()
+	// a short retention, so the samples are also trimmed
+	store.retention = 20 * time.Second
+	const rounds = 200
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		offset := 0
+		for round := range rounds {
+			// a reconnect every 10 rounds, a config reload (new generation) every 50
+			generation := fmt.Sprint(round / 50)
+			if round%10 == 0 {
+				if err := store.ApplySnapshot(snapshotAt(generation, offset)); err != nil {
+					t.Error(err)
+				}
+				// the history overlaps the samples the store has, and reaches beyond the retention
+				if err := store.ApplyHistory(testHistory(generation, offset-30, offset-12, offset-11, offset-1)); err != nil {
+					t.Error(err)
+				}
+			}
+			offset++
+			store.ApplyValues(valuesAt(offset))
+		}
+	}()
+
+	type kept struct {
+		samples Samples
+		times   []time.Time
+		values  []float64
+	}
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var all []kept
+			for {
+				select {
+				case <-done:
+					for _, k := range all {
+						if !slices.EqualFunc(k.samples.Times, k.times, time.Time.Equal) || !slices.Equal(k.samples.Values, k.values) {
+							t.Errorf("samples changed after they were handed out: %v, expected %v", k.samples, k.values)
+							return
+						}
+					}
+					return
+				default:
+				}
+				fs := store.GetFanState("cpu-fan")
+				if fs == nil {
+					continue
+				}
+				for i := 1; i < fs.Rpm.Len(); i++ {
+					if !fs.Rpm.Times[i].After(fs.Rpm.Times[i-1]) {
+						t.Errorf("times not increasing at %d: %s", i, offsets(fs.Rpm))
+						return
+					}
+				}
+				_ = fs.Rpm.Buckets(time.Second, 30)
+				all = append(all, kept{fs.Rpm, slices.Clone(fs.Rpm.Times), slices.Clone(fs.Rpm.Values)})
+			}
+		}()
+	}
+	wg.Wait()
 }
