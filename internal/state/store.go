@@ -263,8 +263,8 @@ const controllerInitializing = "initializing"
 // initializing: after a config reload, the daemon sends the snapshot of the new generation before its controllers have
 // loaded them, and sends them in fan events a few seconds later. Without this, the RPM curve of the fan would be
 // replaced by the fallback graph for that time. Only what the snapshot doesn't know (nil limits, no curve data) is
-// taken from the previous fan; the next fan event replaces it, and so does the snapshot's data once the controller
-// leaves the initializing state without a fan event.
+// taken from the previous fan; a fan event with the data replaces it, and so does the snapshot's data once the
+// controller leaves the initializing state without a fan event.
 func (s *Store) holdStaticData(id string, fs *FanState, previous *client.Fan) {
 	if previous == nil || fs.Fan == nil || s.controllers[id].State != controllerInitializing {
 		return
@@ -450,8 +450,10 @@ func (s *Store) ApplyFan(update *apiv1.FanUpdate) error {
 		fs = &FanState{}
 		s.Fans[update.ID] = fs
 	}
+	previous := fs.Fan
 	fs.Fan = fan
 	fs.reported = nil
+	s.holdStaticData(update.ID, fs, previous)
 	return err
 }
 
@@ -464,6 +466,7 @@ func (s *Store) SetControllers(controllers map[string]apiv1.ControllerState) {
 	for id, controller := range controllers {
 		s.controllers[id] = controller
 	}
+	s.releaseStaticData()
 }
 
 // SetWarnings replaces all current warnings of the daemon, from a warnings event of the push API or /warnings of the

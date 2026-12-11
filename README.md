@@ -49,7 +49,7 @@ the fans and of the warnings as they happen. The info panels show the state of t
   of the daemon is only shown with the push API, controller states only with the push API or `/controller`.
 * When the connection is lost (e.g. the daemon restarts or reloads its config), fan2go-tui shows it in the header and
   reconnects after 0.5s, doubling the delay up to 5s. The graphs keep their values across reconnects, and the history
-  of the daemon fills the time in between. After a config reload, a fan keeps its RPM curve and PWM limits until the
+  of the daemon fills the time in between. With the push API, after a config reload, a fan keeps its RPM curve and PWM limits until the
   daemon has loaded them again (a few seconds).
 
 ## Installation

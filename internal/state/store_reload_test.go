@@ -103,3 +103,25 @@ func TestStore_ApplySnapshot_DoesNotHoldForNewFans(t *testing.T) {
 		t.Errorf("expected the data of the snapshot, got %+v", fan)
 	}
 }
+
+func TestStore_KeepsHoldingAcrossSnapshotsAndEmptyFanEvents(t *testing.T) {
+	store := NewStore()
+	_ = store.ApplySnapshot(testSnapshot())
+	_ = store.ApplySnapshot(reloadSnapshot())
+	// a reconnect while still initializing
+	_ = store.ApplySnapshot(reloadSnapshot())
+	// a fan event without the data
+	err := store.ApplyFan(&apiv1.FanUpdate{ID: "cpu-fan", Fan: apiv1.Fan{Config: json.RawMessage(`{"id": "cpu-fan"}`)}})
+	if err != nil {
+		t.Fatalf("ApplyFan: %v", err)
+	}
+	if fan := store.GetFanState("cpu-fan").Fan; len(fan.FanCurveData) != 2 || fan.MaxPwm == nil || *fan.MaxPwm != 255 {
+		t.Errorf("expected the previous curve data and limits, got %+v", fan)
+	}
+
+	// the controller states of polling release it too
+	store.SetControllers(map[string]apiv1.ControllerState{"cpu-fan": {State: "running"}})
+	if fan := store.GetFanState("cpu-fan").Fan; len(fan.FanCurveData) != 0 || fan.MaxPwm != nil {
+		t.Errorf("expected the data of the fan event, got %+v", fan)
+	}
+}
