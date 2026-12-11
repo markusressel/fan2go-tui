@@ -6,7 +6,7 @@ require (
 	github.com/asecurityteam/rolling/v2 v2.2.3
 	github.com/elliotchance/orderedmap/v3 v3.2.0
 	github.com/gdamore/tcell/v2 v2.13.10
-	github.com/markusressel/fan2go v0.0.0-20261211003515-5f591e79dd7d
+	github.com/markusressel/fan2go v0.0.0-20261211132924-e2997148fdcf
 	github.com/mitchellh/go-homedir v1.1.0
 	github.com/navidys/tvxwidgets v0.14.0
 	github.com/oklog/run v1.2.0
