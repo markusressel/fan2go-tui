@@ -288,41 +288,44 @@ func scaleFloats(values []float64, factor float64) []float64 {
 }
 
 // ApplyValues applies a values event of the push API: it updates the values of the known items and appends exactly
-// one sample per series of each item in the event. Values of unknown items are ignored, items without values in the
-// event get no sample.
+// one sample per series of each known item. Values of unknown items are ignored. A known item missing from the event
+// keeps its last value (the contract of the push API), and that value is its sample, so its graph has no gap.
 func (s *Store) ApplyValues(values *apiv1.Values) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	t := sampleTime(values.Time)
 
-	for id, fanValues := range values.Fans {
-		fs := s.Fans[id]
-		if fs == nil {
+	for id, fs := range s.Fans {
+		if fs.Fan == nil {
 			continue
 		}
-		fan := *fs.Fan
-		fan.FanValues = fanValues
-		fs.Fan = &fan
+		if fanValues, ok := values.Fans[id]; ok {
+			fan := *fs.Fan
+			fan.FanValues = fanValues
+			fs.Fan = &fan
+		}
 		s.appendFanSample(fs, t)
 	}
-	for id, curveValues := range values.Curves {
-		cs := s.Curves[id]
-		if cs == nil {
+	for id, cs := range s.Curves {
+		if cs.Curve == nil {
 			continue
 		}
-		curve := *cs.Curve
-		curve.CurveValues = curveValues
-		cs.Curve = &curve
+		if curveValues, ok := values.Curves[id]; ok {
+			curve := *cs.Curve
+			curve.CurveValues = curveValues
+			cs.Curve = &curve
+		}
 		s.appendCurveSample(cs, t)
 	}
-	for id, sensorValues := range values.Sensors {
-		ss := s.Sensors[id]
-		if ss == nil {
+	for id, ss := range s.Sensors {
+		if ss.Sensor == nil {
 			continue
 		}
-		sensor := *ss.Sensor
-		sensor.SensorValues = sensorValues
-		ss.Sensor = &sensor
+		if sensorValues, ok := values.Sensors[id]; ok {
+			sensor := *ss.Sensor
+			sensor.SensorValues = sensorValues
+			ss.Sensor = &sensor
+		}
 		s.appendSensorSample(ss, t)
 	}
 	for id, controller := range values.Controllers {

@@ -87,7 +87,8 @@ func TestStore_ApplyHistory(t *testing.T) {
 	if curve := store.GetCurveState("cpu-curve"); format(curve.History.Values) != "-3 -2 -1 120 1" {
 		t.Errorf("unexpected curve history %v", curve.History.Values)
 	}
-	if other := store.GetFanState("case-fan"); other.Rpm.Len() != 1 {
+	// only the samples of the snapshot and of the values event (its last value)
+	if other := store.GetFanState("case-fan"); offsets(other.Rpm) != "0 1" {
 		t.Errorf("expected no history for an item without one, got %v", other.Rpm)
 	}
 	if store.GetFanState("unknown-fan") != nil {

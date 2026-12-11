@@ -144,9 +144,10 @@ func TestStore_ApplyValues(t *testing.T) {
 	if fan.Controller == nil || fan.Controller.State != "stopped" || fan.Controller.Error != "boom" {
 		t.Errorf("unexpected controller: %v", fan.Controller)
 	}
-	// case-fan had no values in the events
-	if other := store.GetFanState("case-fan"); other.Rpm.Len() != 1 {
-		t.Errorf("expected no samples for items without values, got %v", other.Rpm)
+	// case-fan had no values in the events: it keeps its last value, which is its sample (no gap in the graph)
+	other := store.GetFanState("case-fan")
+	if other.Rpm.Len() != 4 || other.Rpm.Values[3] != other.Rpm.Values[0] || other.Fan.Rpm != int(other.Rpm.Values[0]) {
+		t.Errorf("expected the last value as sample for items without values, got %v %+v", other.Rpm, other.Fan)
 	}
 	if store.GetFanState("unknown-fan") != nil {
 		t.Errorf("expected values of unknown items to be ignored")
