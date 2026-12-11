@@ -19,7 +19,7 @@ func newCurrentRpmYAxisLabelOverlay(getFan func() *client.Fan) *graph.YAxisLabel
 			if fan == nil {
 				return math.NaN()
 			}
-			return float64(fan.Rpm)
+			return intOrNaN(fan.Rpm)
 		},
 		func(v float64) string {
 			return strconv.Itoa(int(v))
@@ -28,6 +28,15 @@ func newCurrentRpmYAxisLabelOverlay(getFan func() *client.Fan) *graph.YAxisLabel
 		WithBackgroundColor(theme.Colors.Graph.YAxisValueLabelBackground)
 }
 
+// intOrNaN returns the value, NaN (not drawn) if the fan doesn't have it.
+func intOrNaN(value *int) float64 {
+	if value == nil {
+		return math.NaN()
+	}
+	return float64(*value)
+}
+
+// newCurrentPwmXAxisLabelOverlay labels the PWM value of the fan on the axis of its RPM curve (client.Fan.CurvePwm).
 func newCurrentPwmXAxisLabelOverlay(getFan func() *client.Fan) *graph.XAxisLabelOverlay {
 	if getFan == nil {
 		getFan = func() *client.Fan { return nil }
@@ -39,14 +48,14 @@ func newCurrentPwmXAxisLabelOverlay(getFan func() *client.Fan) *graph.XAxisLabel
 			if fan == nil {
 				return math.NaN()
 			}
-			return float64(fan.Pwm)
+			return intOrNaN(fan.CurvePwm())
 		},
 		func(_ graph.OverlayRenderContext) string {
 			fan := getFan()
-			if fan == nil {
+			if fan == nil || fan.CurvePwm() == nil {
 				return ""
 			}
-			return strconv.Itoa(fan.Pwm)
+			return strconv.Itoa(*fan.CurvePwm())
 		},
 	).WithTextColor(theme.Colors.Graph.XAxisValueLabelText).
 		WithBackgroundColor(theme.Colors.Graph.XAxisValueLabelBackground)

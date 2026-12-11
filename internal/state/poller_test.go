@@ -100,13 +100,13 @@ func TestPoller_FetchAndUpdate(t *testing.T) {
 	store := NewStore()
 	mockClient := &mockApiClient{
 		fans: map[string]*client.Fan{
-			"fan-1": {Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: 1200}},
+			"fan-1": {Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: intPtr(1200)}},
 		},
 		curves: map[string]*client.Curve{
-			"curve-1": {Config: client.CurveConfig{ID: "curve-1"}, CurveValues: apiv1.CurveValues{Value: 100}},
+			"curve-1": {Config: client.CurveConfig{ID: "curve-1"}, CurveValues: apiv1.CurveValues{Value: floatPtr(100)}},
 		},
 		sensors: map[string]*client.Sensor{
-			"sensor-1": {Config: client.SensorConfig{ID: "sensor-1"}, SensorValues: apiv1.SensorValues{Value: 40000}},
+			"sensor-1": {Config: client.SensorConfig{ID: "sensor-1"}, SensorValues: apiv1.SensorValues{Value: floatPtr(40000)}},
 		},
 	}
 
@@ -128,17 +128,17 @@ func TestPoller_FetchAndUpdate(t *testing.T) {
 	}
 
 	fans := store.GetFans()
-	if len(fans) != 1 || fans["fan-1"].Rpm != 1200 {
+	if len(fans) != 1 || *fans["fan-1"].Rpm != 1200 {
 		t.Fatalf("expected fan-1 with RPM 1200")
 	}
 
 	curves := store.GetCurves()
-	if len(curves) != 1 || curves["curve-1"].Value != 100 {
+	if len(curves) != 1 || *curves["curve-1"].Value != 100 {
 		t.Fatalf("expected curve-1 with Value 100")
 	}
 
 	sensors := store.GetSensors()
-	if len(sensors) != 1 || sensors["sensor-1"].Value != 40000 {
+	if len(sensors) != 1 || *sensors["sensor-1"].Value != 40000 {
 		t.Fatalf("expected sensor-1 with value 40000")
 	}
 }
@@ -248,12 +248,12 @@ func TestPoller_FetchAndUpdate_Controllers(t *testing.T) {
 		{
 			name: "controllers",
 			client: &mockApiClient{fans: fans, controllers: map[string]apiv1.ControllerState{
-				"fan-1": {State: "running", Since: since},
-				"fan-2": {State: "failed", Since: since, Error: "pwm not writable"},
+				"fan-1": {State: "running", Since: &since},
+				"fan-2": {State: "failed", Since: &since, Error: "pwm not writable"},
 			}},
 			expected: map[string]*apiv1.ControllerState{
-				"fan-1": {State: "running", Since: since},
-				"fan-2": {State: "failed", Since: since, Error: "pwm not writable"},
+				"fan-1": {State: "running", Since: &since},
+				"fan-2": {State: "failed", Since: &since, Error: "pwm not writable"},
 			},
 		},
 		{

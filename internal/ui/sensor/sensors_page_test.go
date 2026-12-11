@@ -92,7 +92,7 @@ func TestSensorListItemComponent_ScrollAndSetSensor(t *testing.T) {
 	app := tview.NewApplication()
 	sensor := &client.Sensor{
 		Label:        "CPU Temp",
-		SensorValues: apiv1.SensorValues{Value: 45000},
+		SensorValues: apiv1.SensorValues{Value: floatPtr(45000)},
 		Config: client.SensorConfig{
 			ID: "cpu-temp",
 			HwMon: &client.HwMonSensorConfig{
@@ -114,7 +114,7 @@ func TestSensorListItemComponent_ScrollAndSetSensor(t *testing.T) {
 	// Test SetSensor update
 	sensor2 := &client.Sensor{
 		Label:        "CPU Temp Updated",
-		SensorValues: apiv1.SensorValues{Value: 50000},
+		SensorValues: apiv1.SensorValues{Value: floatPtr(50000)},
 		Config: client.SensorConfig{
 			ID: "cpu-temp",
 			HwMon: &client.HwMonSensorConfig{

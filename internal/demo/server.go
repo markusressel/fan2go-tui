@@ -220,9 +220,9 @@ func (s *Server) handleCurve(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSensors(w http.ResponseWriter, r *http.Request) {
 	s.simulator.mutex.RLock()
 	defer s.simulator.mutex.RUnlock()
-	sensors := make(map[string]*client.RestSensor, len(s.simulator.sensors))
+	sensors := make(map[string]*client.Sensor, len(s.simulator.sensors))
 	for id, sensor := range s.simulator.sensors {
-		sensors[id] = client.NewRestSensor(sensor)
+		sensors[id] = sensor
 	}
 	writeJSON(w, http.StatusOK, sensors)
 }
@@ -248,7 +248,7 @@ func (s *Server) handleSensor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, client.NewRestSensor(sensor))
+	writeJSON(w, http.StatusOK, sensor)
 }
 
 // handleWarnings returns the warnings of all fans, sensors and curves, like /warnings of fan2go.
@@ -262,7 +262,7 @@ func (s *Server) handleWarnings(w http.ResponseWriter, r *http.Request) {
 
 // restControllerState is an entry of /controller of fan2go: the state of the controller with the ID of its fan.
 type restControllerState struct {
-	FanId string `json:"fanId"`
+	ID string `json:"id"`
 	apiv1.ControllerState
 }
 
@@ -271,7 +271,7 @@ func (s *Server) handleControllers(w http.ResponseWriter, r *http.Request) {
 	controllers := s.simulator.Controllers()
 	result := make(map[string]restControllerState, len(controllers))
 	for id, controller := range controllers {
-		result[id] = restControllerState{FanId: id, ControllerState: controller}
+		result[id] = restControllerState{ID: id, ControllerState: controller}
 	}
 	writeJSON(w, http.StatusOK, result)
 }

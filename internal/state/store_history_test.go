@@ -25,13 +25,13 @@ func testHistory(generation string, offsets ...int) *apiv1.History {
 	var curve apiv1.CurveSeries
 	for _, offset := range offsets {
 		history.Times = append(history.Times, testTime.Add(time.Duration(offset)*time.Second))
-		fan.Pwm = append(fan.Pwm, offset)
-		fan.Rpm = append(fan.Rpm, 10*offset+5)
-		fan.RpmMovingAvg = append(fan.RpmMovingAvg, float64(10*offset))
-		unknown.Pwm = append(unknown.Pwm, 1)
-		unknown.Rpm = append(unknown.Rpm, 1)
-		sensor.Value = append(sensor.Value, float64(1000*offset))
-		curve.Value = append(curve.Value, float64(offset))
+		fan.Pwm = append(fan.Pwm, intPtr(offset))
+		fan.Rpm = append(fan.Rpm, intPtr(10*offset+5))
+		fan.RpmMovingAvg = append(fan.RpmMovingAvg, floatPtr(float64(10*offset)))
+		unknown.Pwm = append(unknown.Pwm, intPtr(1))
+		unknown.Rpm = append(unknown.Rpm, intPtr(1))
+		sensor.Value = append(sensor.Value, floatPtr(float64(1000*offset)))
+		curve.Value = append(curve.Value, floatPtr(float64(offset)))
 	}
 	history.Fans["cpu-fan"] = fan
 	history.Fans["unknown-fan"] = unknown
@@ -96,6 +96,49 @@ func TestStore_ApplyHistory(t *testing.T) {
 	}
 	if before.Rpm.Len() != 1 {
 		t.Errorf("expected a state returned before to stay unchanged, got %v", before.Rpm)
+	}
+}
+
+// Gaps of the history (null) are gaps of the samples, not 0. The PWM on the axis of the RPM curve is the target PWM,
+// the raw PWM where there is no target.
+func TestStore_ApplyHistoryWithGaps(t *testing.T) {
+	store := NewStore()
+	_ = store.ApplySnapshot(testSnapshot())
+	history := testHistory("gen-1", -3, -2, -1)
+	fan := history.Fans["cpu-fan"]
+	fan.Rpm[1] = nil
+	fan.TargetPwm = []*int{intPtr(7), nil, intPtr(9)}
+	history.Fans["cpu-fan"] = fan
+	history.Sensors["cpu-temp"].Value[0] = nil
+	history.Curves["cpu-curve"].Value[2] = nil
+	if err := store.ApplyHistory(history); err != nil {
+		t.Fatalf("ApplyHistory: %v", err)
+	}
+
+	state := store.GetFanState("cpu-fan")
+	if format(state.Rpm.Values) != "-25 _ -5 1000" {
+		t.Errorf("expected a gap in the RPM, got %v", format(state.Rpm.Values))
+	}
+	if format(state.CurvePwm.Values) != "7 -2 9 100" {
+		t.Errorf("expected the target PWM, else the raw PWM, got %v", format(state.CurvePwm.Values))
+	}
+	if sensor := store.GetSensorState("cpu-temp"); format(sensor.History.Values) != "_ -2 -1 45" {
+		t.Errorf("expected a gap in the sensor history, got %v", format(sensor.History.Values))
+	}
+	if curve := store.GetCurveState("cpu-curve"); format(curve.History.Values) != "-3 -2 _ 120" {
+		t.Errorf("expected a gap in the curve history, got %v", format(curve.History.Values))
+	}
+}
+
+// A daemon before fan2go 1.0 sends no targetPwm series: the PWM on the axis of the RPM curve is the raw PWM.
+func TestStore_ApplyHistoryWithoutTargetPwm(t *testing.T) {
+	store := NewStore()
+	_ = store.ApplySnapshot(testSnapshot())
+	if err := store.ApplyHistory(testHistory("gen-1", -2, -1)); err != nil {
+		t.Fatalf("ApplyHistory: %v", err)
+	}
+	if state := store.GetFanState("cpu-fan"); format(state.CurvePwm.Values) != "-2 -1 100" {
+		t.Errorf("expected the raw PWM, got %v", format(state.CurvePwm.Values))
 	}
 }
 
@@ -167,7 +210,7 @@ func TestStore_ApplyHistoryWithSeriesOfTheWrongLength(t *testing.T) {
 	store := NewStore()
 	_ = store.ApplySnapshot(testSnapshot())
 	history := testHistory("gen-1", -2, -1)
-	history.Sensors["cpu-temp"] = apiv1.SensorSeries{Value: []float64{1}}
+	history.Sensors["cpu-temp"] = apiv1.SensorSeries{Value: []*float64{floatPtr(1)}}
 	if err := store.ApplyHistory(history); err == nil {
 		t.Errorf("expected an error")
 	}

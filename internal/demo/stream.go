@@ -116,8 +116,8 @@ const historyRetention = 15 * time.Minute
 type historyEntry struct {
 	time    time.Time
 	fans    map[string]apiv1.FanValues
-	sensors map[string]float64
-	curves  map[string]float64
+	sensors map[string]*float64
+	curves  map[string]*float64
 }
 
 // recordHistory adds the values of the current tick to the history, and drops the ticks older than historyRetention.
@@ -126,8 +126,8 @@ func (s *Simulator) recordHistory() {
 	entry := historyEntry{
 		time:    s.lastTick,
 		fans:    make(map[string]apiv1.FanValues, len(s.fans)),
-		sensors: make(map[string]float64, len(s.sensors)),
-		curves:  make(map[string]float64, len(s.curves)),
+		sensors: make(map[string]*float64, len(s.sensors)),
+		curves:  make(map[string]*float64, len(s.curves)),
 	}
 	for id, fan := range s.fans {
 		entry.fans[id] = fan.FanValues
@@ -182,27 +182,29 @@ func (s *Simulator) historyOf(generation string, maxHistory time.Duration) *apiv
 	}
 	for id := range s.fans {
 		series := apiv1.FanSeries{
-			Pwm:          make([]int, len(entries)),
-			Rpm:          make([]int, len(entries)),
-			RpmMovingAvg: make([]float64, len(entries)),
+			Pwm:          make([]*int, len(entries)),
+			TargetPwm:    make([]*int, len(entries)),
+			Rpm:          make([]*int, len(entries)),
+			RpmMovingAvg: make([]*float64, len(entries)),
 		}
 		for i, entry := range entries {
 			values := entry.fans[id]
 			series.Pwm[i] = values.Pwm
+			series.TargetPwm[i] = values.TargetPwm
 			series.Rpm[i] = values.Rpm
 			series.RpmMovingAvg[i] = values.RpmMovingAvg
 		}
 		history.Fans[id] = series
 	}
 	for id := range s.sensors {
-		series := apiv1.SensorSeries{Value: make([]float64, len(entries))}
+		series := apiv1.SensorSeries{Value: make([]*float64, len(entries))}
 		for i, entry := range entries {
 			series.Value[i] = entry.sensors[id]
 		}
 		history.Sensors[id] = series
 	}
 	for id := range s.curves {
-		series := apiv1.CurveSeries{Value: make([]float64, len(entries))}
+		series := apiv1.CurveSeries{Value: make([]*float64, len(entries))}
 		for i, entry := range entries {
 			series.Value[i] = entry.curves[id]
 		}
@@ -222,7 +224,7 @@ func (s *Simulator) tickSignal() <-chan struct{} {
 func (s *Simulator) controllers() map[string]apiv1.ControllerState {
 	result := make(map[string]apiv1.ControllerState, len(s.fans))
 	for id := range s.fans {
-		result[id] = apiv1.ControllerState{State: "running", Since: s.started}
+		result[id] = apiv1.ControllerState{State: "running", Since: &s.started}
 	}
 	return result
 }

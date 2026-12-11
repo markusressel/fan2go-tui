@@ -38,9 +38,14 @@ the fans and of the warnings as they happen. The info panels show the state of t
   shown in the header (`- 500ms/col +`): `+` zooms in (down to 200ms per column), `-` zooms out (up to 30s per column,
   the whole 15 minutes in 30 columns). Zooming is instant and keeps all values. Times without values (e.g. while
   fan2go-tui was not connected; the daemon records only while a client is connected) are gaps in the graphs.
+* Values a fan, sensor or curve doesn't have (e.g. the RPM of a fan without RPM sensor, the target PWM of a fan fan2go
+  doesn't control) are gaps in the graphs and `—` in the info panel, not 0. The marker and the trail on the RPM curve
+  of a fan use its target PWM value (before the `pwmMap`, like the curve), or its raw PWM value where the daemon has
+  no target (fan2go before 1.0, a fan fan2go doesn't control).
 * The push API needs the fan2go release that includes it. With an older daemon (no `/stream/`), fan2go-tui falls back
   to polling the REST API (`/fan`, `/curve`, `/sensor`, `/warnings`, `/controller`) every `ui.updateInterval` (500ms
-  by default). It remembers that until it is restarted, and tries the event stream again every 5 minutes. The history
+  by default). It remembers that until it is restarted, and tries the event stream again every 5 minutes. Polling understands the REST
+  API of fan2go 0.16 and of 1.0. The history
   of the daemon is only shown with the push API, controller states only with the push API or `/controller`.
 * When the connection is lost (e.g. the daemon restarts or reloads its config), fan2go-tui shows it in the header and
   reconnects after 0.5s, doubling the delay up to 5s. The graphs keep their values across reconnects, and the history

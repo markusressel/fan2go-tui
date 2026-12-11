@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fan2go-tui/internal/client"
 	"fmt"
+	"math"
 	"slices"
 	"sync"
 	"time"
@@ -16,9 +17,11 @@ import (
 type FanState struct {
 	Fan *client.Fan
 	// Rpm and Pwm are the values of the fan over the last Retention (at the time of the daemon's control cycle with
-	// the push API, the time of the request when polling).
+	// the push API, the time of the request when polling). A value the fan doesn't have is NaN (a gap).
 	Rpm Samples
 	Pwm Samples
+	// CurvePwm is the PWM value on the axis of the RPM curve, see client.Fan.CurvePwm.
+	CurvePwm Samples
 
 	// Controller is the state of the controller of the fan, nil if unknown (e.g. when polling a daemon without
 	// GET /controller/).
@@ -91,16 +94,33 @@ func (s *Store) handOut(samples Samples) Samples {
 }
 
 func (s *Store) appendFanSample(fs *FanState, t time.Time) {
-	fs.Rpm = fs.Rpm.append(t, float64(fs.Fan.Rpm), s.retention)
-	fs.Pwm = fs.Pwm.append(t, float64(fs.Fan.Pwm), s.retention)
+	fs.Rpm = fs.Rpm.append(t, intOrNaN(fs.Fan.Rpm), s.retention)
+	fs.Pwm = fs.Pwm.append(t, intOrNaN(fs.Fan.Pwm), s.retention)
+	fs.CurvePwm = fs.CurvePwm.append(t, intOrNaN(fs.Fan.CurvePwm()), s.retention)
 }
 
 func (s *Store) appendCurveSample(cs *CurveState, t time.Time) {
-	cs.History = cs.History.append(t, cs.Curve.Value, s.retention)
+	cs.History = cs.History.append(t, floatOrNaN(cs.Curve.Value, 1), s.retention)
 }
 
 func (s *Store) appendSensorSample(ss *SensorState, t time.Time) {
-	ss.History = ss.History.append(t, ss.Sensor.Value/1000.0, s.retention)
+	ss.History = ss.History.append(t, floatOrNaN(ss.Sensor.Value, 1/1000.0), s.retention)
+}
+
+// intOrNaN returns the value as a sample, NaN (a gap) if it is nil.
+func intOrNaN(value *int) float64 {
+	if value == nil {
+		return math.NaN()
+	}
+	return float64(*value)
+}
+
+// floatOrNaN returns the value times factor as a sample, NaN (a gap) if it is nil.
+func floatOrNaN(value *float64, factor float64) float64 {
+	if value == nil {
+		return math.NaN()
+	}
+	return *value * factor
 }
 
 // UpdateFans replaces the fans with the given ones (from polling), appending one sample to the history of each.
@@ -213,6 +233,7 @@ func (s *Store) ApplySnapshot(snapshot *apiv1.Snapshot) error {
 	s.updateSensors(sensors, t)
 	s.controllers = make(map[string]apiv1.ControllerState, len(snapshot.Controllers))
 	for id, controller := range snapshot.Controllers {
+		controller.State = client.NormalizeControllerState(controller.State)
 		s.controllers[id] = controller
 	}
 	// a daemon with the push API has the warnings API: no warnings is an empty list, not nil (no warnings API)
@@ -247,23 +268,25 @@ func (s *Store) ApplyHistory(history *apiv1.History) error {
 		if fs == nil {
 			continue
 		}
-		rpm, rpmOk := series("fan", id, intsToFloats(fanSeries.Rpm, 1))
-		pwm, pwmOk := series("fan", id, intsToFloats(fanSeries.Pwm, 1))
-		if rpmOk && pwmOk {
+		rpm, rpmOk := series("fan", id, intsToFloats(fanSeries.Rpm))
+		pwm, pwmOk := series("fan", id, intsToFloats(fanSeries.Pwm))
+		curvePwm, curvePwmOk := series("fan", id, curvePwmSeries(fanSeries.TargetPwm, fanSeries.Pwm))
+		if rpmOk && pwmOk && curvePwmOk {
 			fs.Rpm = fs.Rpm.merge(rpm, s.liveSince, s.retention)
 			fs.Pwm = fs.Pwm.merge(pwm, s.liveSince, s.retention)
+			fs.CurvePwm = fs.CurvePwm.merge(curvePwm, s.liveSince, s.retention)
 		}
 	}
 	for id, curveSeries := range history.Curves {
 		if cs := s.Curves[id]; cs != nil {
-			if values, ok := series("curve", id, curveSeries.Value); ok {
+			if values, ok := series("curve", id, floatsOrNaN(curveSeries.Value, 1)); ok {
 				cs.History = cs.History.merge(values, s.liveSince, s.retention)
 			}
 		}
 	}
 	for id, sensorSeries := range history.Sensors {
 		if ss := s.Sensors[id]; ss != nil {
-			if values, ok := series("sensor", id, scaleFloats(sensorSeries.Value, 1/1000.0)); ok {
+			if values, ok := series("sensor", id, floatsOrNaN(sensorSeries.Value, 1/1000.0)); ok {
 				ss.History = ss.History.merge(values, s.liveSince, s.retention)
 			}
 		}
@@ -271,18 +294,37 @@ func (s *Store) ApplyHistory(history *apiv1.History) error {
 	return errors.Join(errs...)
 }
 
-func intsToFloats(values []int, factor float64) []float64 {
+// intsToFloats returns the values of a series of the history as samples, a gap (null) as NaN.
+func intsToFloats(values []*int) []float64 {
 	result := make([]float64, len(values))
 	for i, value := range values {
-		result[i] = float64(value) * factor
+		result[i] = intOrNaN(value)
 	}
 	return result
 }
 
-func scaleFloats(values []float64, factor float64) []float64 {
+// floatsOrNaN returns the values of a series of the history times factor as samples, a gap (null) as NaN.
+func floatsOrNaN(values []*float64, factor float64) []float64 {
 	result := make([]float64, len(values))
 	for i, value := range values {
-		result[i] = value * factor
+		result[i] = floatOrNaN(value, factor)
+	}
+	return result
+}
+
+// curvePwmSeries returns the PWM values on the axis of the RPM curve (see client.Fan.CurvePwm): the target PWM
+// values, the raw PWM value where there is no target. A daemon before fan2go 1.0 has no targetPwm series at all.
+func curvePwmSeries(target []*int, pwm []*int) []float64 {
+	if len(target) != len(pwm) {
+		return intsToFloats(pwm)
+	}
+	result := make([]float64, len(pwm))
+	for i := range pwm {
+		if target[i] != nil {
+			result[i] = float64(*target[i])
+		} else {
+			result[i] = intOrNaN(pwm[i])
+		}
 	}
 	return result
 }
@@ -329,6 +371,7 @@ func (s *Store) ApplyValues(values *apiv1.Values) {
 		s.appendSensorSample(ss, t)
 	}
 	for id, controller := range values.Controllers {
+		controller.State = client.NormalizeControllerState(controller.State)
 		s.controllers[id] = controller
 	}
 }
@@ -399,6 +442,7 @@ func (s *Store) GetFanState(id string) *FanState {
 		Fan:      fs.Fan,
 		Rpm:      s.handOut(fs.Rpm),
 		Pwm:      s.handOut(fs.Pwm),
+		CurvePwm: s.handOut(fs.CurvePwm),
 		Warnings: s.warningsOf("fan", id),
 	}
 	if controller, ok := s.controllers[id]; ok {

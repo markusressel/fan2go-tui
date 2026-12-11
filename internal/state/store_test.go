@@ -12,12 +12,12 @@ func TestStore_Fans(t *testing.T) {
 	store := NewStore()
 
 	fanMap := map[string]*client.Fan{
-		"fan-1": {Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: 1000, Pwm: 100}},
+		"fan-1": {Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: intPtr(1000), Pwm: intPtr(100)}},
 	}
 	store.UpdateFans(fanMap)
 
 	fans := store.GetFans()
-	if len(fans) != 1 || fans["fan-1"].Rpm != 1000 {
+	if len(fans) != 1 || *fans["fan-1"].Rpm != 1000 {
 		t.Fatalf("expected fan-1 with rpm 1000")
 	}
 
@@ -30,7 +30,7 @@ func TestStore_Fans(t *testing.T) {
 	}
 
 	// Update again
-	fanMap["fan-1"] = &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: 1500, Pwm: 150}}
+	fanMap["fan-1"] = &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: intPtr(1500), Pwm: intPtr(150)}}
 	store.UpdateFans(fanMap)
 
 	fanState = store.GetFanState("fan-1")
@@ -49,12 +49,12 @@ func TestStore_Curves(t *testing.T) {
 	store := NewStore()
 
 	curveMap := map[string]*client.Curve{
-		"curve-1": {Config: client.CurveConfig{ID: "curve-1"}, CurveValues: apiv1.CurveValues{Value: 120}},
+		"curve-1": {Config: client.CurveConfig{ID: "curve-1"}, CurveValues: apiv1.CurveValues{Value: floatPtr(120)}},
 	}
 	store.UpdateCurves(curveMap)
 
 	curves := store.GetCurves()
-	if len(curves) != 1 || curves["curve-1"].Value != 120 {
+	if len(curves) != 1 || *curves["curve-1"].Value != 120 {
 		t.Fatalf("expected curve-1 with value 120")
 	}
 
@@ -73,12 +73,12 @@ func TestStore_Sensors(t *testing.T) {
 	store := NewStore()
 
 	sensorMap := map[string]*client.Sensor{
-		"sensor-1": {Config: client.SensorConfig{ID: "sensor-1"}, SensorValues: apiv1.SensorValues{Value: 45000}},
+		"sensor-1": {Config: client.SensorConfig{ID: "sensor-1"}, SensorValues: apiv1.SensorValues{Value: floatPtr(45000)}},
 	}
 	store.UpdateSensors(sensorMap)
 
 	sensors := store.GetSensors()
-	if len(sensors) != 1 || sensors["sensor-1"].Value != 45000 {
+	if len(sensors) != 1 || *sensors["sensor-1"].Value != 45000 {
 		t.Fatalf("expected sensor-1 with moving avg 45000")
 	}
 
@@ -113,9 +113,9 @@ func TestStore_HasData(t *testing.T) {
 func TestStore_StatesAreCopies(t *testing.T) {
 	store := NewStore()
 	update := func(value int) {
-		store.UpdateFans(map[string]*client.Fan{"fan": {Config: client.FanConfig{ID: "fan"}, FanValues: apiv1.FanValues{Rpm: value, Pwm: value}}})
-		store.UpdateCurves(map[string]*client.Curve{"curve": {Config: client.CurveConfig{ID: "curve"}, CurveValues: apiv1.CurveValues{Value: float64(value)}}})
-		store.UpdateSensors(map[string]*client.Sensor{"sensor": {Config: client.SensorConfig{ID: "sensor"}, SensorValues: apiv1.SensorValues{Value: float64(value)}}})
+		store.UpdateFans(map[string]*client.Fan{"fan": {Config: client.FanConfig{ID: "fan"}, FanValues: apiv1.FanValues{Rpm: intPtr(value), Pwm: intPtr(value)}}})
+		store.UpdateCurves(map[string]*client.Curve{"curve": {Config: client.CurveConfig{ID: "curve"}, CurveValues: apiv1.CurveValues{Value: floatPtr(float64(value))}}})
+		store.UpdateSensors(map[string]*client.Sensor{"sensor": {Config: client.SensorConfig{ID: "sensor"}, SensorValues: apiv1.SensorValues{Value: floatPtr(float64(value))}}})
 	}
 	update(1)
 
@@ -153,11 +153,11 @@ func TestStore_PolledSamplesHoldTheLine(t *testing.T) {
 	store.SetPollInterval(5 * time.Second)
 	start := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 	for i, rpm := range []int{1000, 1100, 1200} {
-		fans := map[string]*client.Fan{"fan": {Config: client.FanConfig{ID: "fan"}, FanValues: apiv1.FanValues{Rpm: rpm}}}
+		fans := map[string]*client.Fan{"fan": {Config: client.FanConfig{ID: "fan"}, FanValues: apiv1.FanValues{Rpm: intPtr(rpm)}}}
 		store.updateFans(fans, start.Add(time.Duration(i)*5*time.Second))
 	}
 	// a pause of more than two poll intervals is still a gap
-	store.updateFans(map[string]*client.Fan{"fan": {Config: client.FanConfig{ID: "fan"}, FanValues: apiv1.FanValues{Rpm: 1300}}}, start.Add(30*time.Second))
+	store.updateFans(map[string]*client.Fan{"fan": {Config: client.FanConfig{ID: "fan"}, FanValues: apiv1.FanValues{Rpm: intPtr(1300)}}}, start.Add(30*time.Second))
 
 	buckets := store.GetFanState("fan").Rpm.Buckets(time.Second, 31)
 	if expected, actual := "1000 1000 1000 1000 1000 1100 1100 1100 1100 1100 1200 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 1300", format(buckets); actual != expected {

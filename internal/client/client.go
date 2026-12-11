@@ -17,16 +17,17 @@ import (
 )
 
 // Fan is a fan as the UI shows it: apiv1.Fan with its config decoded. Its JSON form is the one of GET /fan/<id> of
-// the REST API.
+// the REST API (UnmarshalJSON also accepts the one of older daemons). Values the fan doesn't have are nil.
 type Fan struct {
-	Label  string    `json:"label,omitempty"`
+	Label  string    `json:"label"`
 	Config FanConfig `json:"config"`
 
-	MinPwm   int `json:"minPwm"`
-	StartPwm int `json:"startPwm"`
-	MaxPwm   int `json:"maxPwm"`
+	// MinPwm, StartPwm and MaxPwm are the PWM limits (target values, before the pwmMap), nil while unknown.
+	MinPwm   *int `json:"minPwm"`
+	StartPwm *int `json:"startPwm"`
+	MaxPwm   *int `json:"maxPwm"`
 	// FanCurveData maps PWM values to the RPM measured at them, empty if the fan was not analyzed.
-	FanCurveData map[int]float64 `json:"fanCurveData,omitempty"`
+	FanCurveData map[int]float64 `json:"fanCurveData"`
 
 	apiv1.FanValues
 }
@@ -235,7 +236,8 @@ type FunctionCurveConfig struct {
 }
 
 // Sensor is a sensor as the UI shows it: apiv1.Sensor with its config decoded. Its value is in the raw unit of the
-// sensor (millidegrees Celsius for temperatures). The REST API uses a different JSON form, see RestSensor.
+// sensor (millidegrees Celsius for temperatures), nil before its first reading. Its JSON form is the one of
+// GET /sensor/<id> of the REST API (UnmarshalJSON also accepts the one of older daemons).
 type Sensor struct {
 	Label  string       `json:"label,omitempty"`
 	Config SensorConfig `json:"config"`
@@ -413,30 +415,17 @@ func (client *Fan2goApiClientEcho) GetCurve(label string) (*Curve, error) {
 }
 
 func (client *Fan2goApiClientEcho) GetSensors() (*map[string]*Sensor, error) {
-	var data map[string]*RestSensor
-	result, err := doGet(client.webclient, client.endpointUrl("sensor"), data)
-	if err != nil {
-		return nil, err
-	}
-	sensors := make(map[string]*Sensor, len(*result))
-	for id, sensor := range *result {
-		if sensor != nil {
-			sensors[id] = sensor.Sensor()
-		}
-	}
-	return &sensors, nil
+	var data map[string]*Sensor
+	return doGet(client.webclient, client.endpointUrl("sensor"), data)
 }
 
 func (client *Fan2goApiClientEcho) GetSensor(label string) (*Sensor, error) {
-	var data *RestSensor
+	var data *Sensor
 	result, err := doGet(client.webclient, client.endpointUrl("sensor", label), data)
 	if err != nil {
 		return nil, err
 	}
-	if *result == nil {
-		return nil, nil
-	}
-	return (*result).Sensor(), nil
+	return *result, nil
 }
 
 func (client *Fan2goApiClientEcho) GetWarnings() (*[]apiv1.WarningEntry, error) {
@@ -449,9 +438,14 @@ func (client *Fan2goApiClientEcho) GetWarnings() (*[]apiv1.WarningEntry, error) 
 func (client *Fan2goApiClientEcho) GetControllers() (*map[string]apiv1.ControllerState, error) {
 	url := client.endpointUrl("controller")
 
-	// the entries also have the ID of their fan ("fanId"), which is the key already
+	// the entries also have the ID of their fan ("id", "fanId" before fan2go 1.0), which is the key already
 	var data map[string]apiv1.ControllerState
-	return doGet(client.webclient, url, data)
+	result, err := doGet(client.webclient, url, data)
+	if err != nil {
+		return nil, err
+	}
+	NormalizeControllerStates(*result)
+	return result, nil
 }
 
 func doGet[T any](client *http.Client, url string, data T) (*T, error) {

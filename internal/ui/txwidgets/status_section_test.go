@@ -14,7 +14,8 @@ func TestStatusSections(t *testing.T) {
 		t.Errorf("expected no section without a status, got %v", sections)
 	}
 
-	sections := StatusSections(&apiv1.ControllerState{State: "stopped", Since: time.Now(), Error: "boom"})
+	since := time.Now()
+	sections := StatusSections(&apiv1.ControllerState{State: "stopped", Since: &since, Error: "boom"})
 	if len(sections) != 1 {
 		t.Fatalf("expected one section, got %v", sections)
 	}
@@ -27,6 +28,26 @@ func TestStatusSections(t *testing.T) {
 		if !strings.Contains(text, expected) {
 			t.Errorf("expected %q in %q", expected, text)
 		}
+	}
+}
+
+// Values a fan doesn't have (null in the API) are shown as MissingValue, not as 0.
+func TestStatusSectionsWithFanValues(t *testing.T) {
+	rpm, pwm := 0, 128
+	fan := &client.Fan{FanValues: apiv1.FanValues{Rpm: &rpm, Pwm: &pwm}}
+	sections := StatusSections(nil, FanValueFields(fan)...)
+	if len(sections) != 1 {
+		t.Fatalf("expected one section, got %v", sections)
+	}
+	var lines []string
+	for _, field := range sections[0].Fields {
+		lines = append(lines, field.Label+"="+field.Value)
+	}
+	if text := strings.Join(lines, ","); text != "RPM=0,PWM=128,Target PWM="+MissingValue {
+		t.Errorf("unexpected fields %q", text)
+	}
+	if fields := FanValueFields(nil); fields != nil {
+		t.Errorf("expected no fields without a fan, got %v", fields)
 	}
 }
 

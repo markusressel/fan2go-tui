@@ -89,7 +89,7 @@ func TestGetFans(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetFans: %v", err)
 		}
-		if fan := (*fans)["cpu"]; fan == nil || fan.Rpm != 900 {
+		if fan := (*fans)["cpu"]; fan == nil || *fan.Rpm != 900 {
 			t.Errorf("unexpected fans: %v", *fans)
 		}
 	}
@@ -156,7 +156,7 @@ func TestApiClient_EndpointsAndErrors(t *testing.T) {
 
 	// GetFan
 	fan, err := api.GetFan("cpu")
-	if err != nil || fan == nil || fan.Rpm != 1200 {
+	if err != nil || fan == nil || *fan.Rpm != 1200 {
 		t.Errorf("GetFan failed: %v, %v", fan, err)
 	}
 
@@ -178,13 +178,13 @@ func TestApiClient_EndpointsAndErrors(t *testing.T) {
 		t.Fatalf("GetSensors failed: %v, %v", sensors, err)
 	}
 	// the REST form of a sensor ("configuration", "movingAvg") is converted
-	if s := (*sensors)["sensor1"]; s.Config.ID != "sensor1" || s.Value != 45000 || !s.Stale {
+	if s := (*sensors)["sensor1"]; s.Config.ID != "sensor1" || *s.Value != 45000 || !s.Stale {
 		t.Errorf("GetSensors: unexpected sensor %+v", *s)
 	}
 
 	// GetSensor
 	sensor, err := api.GetSensor("sensor1")
-	if err != nil || sensor == nil || sensor.Label != "s1" || sensor.Value != 45000 {
+	if err != nil || sensor == nil || sensor.Label != "s1" || *sensor.Value != 45000 {
 		t.Errorf("GetSensor failed: %v, %v", sensor, err)
 	}
 
@@ -262,8 +262,10 @@ func TestApiClient_GetWarningsOfAnOlderDaemon(t *testing.T) {
 func TestApiClient_GetControllers(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/controller", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"cpu": {"fanId": "cpu", "state": "running", "since": "2026-12-11T01:00:00Z"},
-			"case": {"fanId": "case", "state": "failed", "since": "2026-12-11T01:00:00Z", "error": "stuck"}}`))
+		// "fanId" and snake_case states of a daemon before fan2go 1.0, "id" and camelCase of fan2go 1.0
+		_, _ = w.Write([]byte(`{"cpu": {"id": "cpu", "state": "running", "since": "2026-12-11T01:00:00Z", "error": ""},
+			"case": {"fanId": "case", "state": "stopped_pwm_write_failed", "since": "2026-12-11T01:00:00Z", "error": "stuck"},
+			"gpu": {"id": "gpu", "state": "waitingForSensors", "since": null, "error": ""}}`))
 	})
 
 	controllers, err := newTestApiClient(t, mux).GetControllers()
@@ -273,8 +275,9 @@ func TestApiClient_GetControllers(t *testing.T) {
 	}
 	since := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
 	expected := map[string]apiv1.ControllerState{
-		"cpu":  {State: "running", Since: since},
-		"case": {State: "failed", Since: since, Error: "stuck"},
+		"cpu":  {State: "running", Since: &since},
+		"case": {State: "stoppedPwmWriteFailed", Since: &since, Error: "stuck"},
+		"gpu":  {State: "waitingForSensors"},
 	}
 	if !reflect.DeepEqual(*controllers, expected) {
 		t.Errorf("GetControllers = %v, expected %v", *controllers, expected)

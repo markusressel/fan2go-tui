@@ -57,10 +57,10 @@ func TestServer_Stream(t *testing.T) {
 		t.Errorf("expected the 2 simulated warnings and a generation, got %v, %q", snapshot.Warnings, snapshot.Generation)
 	}
 	fan, err := client.FanFromApi("cpu-fan", snapshot.Fans["cpu-fan"])
-	if err != nil || fan.Config.Curve != "cpu-linear-curve" || len(fan.FanCurveData) == 0 || fan.MaxPwm != 255 {
+	if err != nil || fan.Config.Curve != "cpu-linear-curve" || len(fan.FanCurveData) == 0 || *fan.MaxPwm != 255 {
 		t.Errorf("unexpected cpu-fan: %+v, %v", fan, err)
 	}
-	if sensor := snapshot.Sensors["cpu-temp"]; sensor.Value < 20000 || sensor.Label == "" {
+	if sensor := snapshot.Sensors["cpu-temp"]; *sensor.Value < 20000 || sensor.Label == "" {
 		t.Errorf("expected the raw sensor value in millidegrees and a label, got %+v", sensor)
 	}
 

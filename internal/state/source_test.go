@@ -137,7 +137,7 @@ func TestDataSource_AppliesStreamEvents(t *testing.T) {
 		}
 		send(apiv1.EventFan, apiv1.FanUpdate{ID: "cpu-fan", Fan: apiv1.Fan{
 			Config:    json.RawMessage(`{"id": "cpu-fan", "curve": "new-curve"}`),
-			FanValues: apiv1.FanValues{Pwm: 4, Rpm: 40},
+			FanValues: apiv1.FanValues{Pwm: intPtr(4), Rpm: intPtr(40)},
 		}})
 		send(apiv1.EventWarnings, []apiv1.WarningEntry{{Kind: "sensor", ID: "cpu-temp", Code: "stale"}})
 		send("someFutureEvent", map[string]int{"a": 1})
@@ -371,7 +371,7 @@ func TestDataSource_FallsBackToPolling(t *testing.T) {
 	runSource(t, source)
 
 	eventually(t, func() bool { return daemon.restRequests.Load() >= 6 }, "expected the REST API to be polled")
-	if sensor := store.GetSensorState("rest-sensor"); sensor == nil || sensor.Sensor.Value != 40000 {
+	if sensor := store.GetSensorState("rest-sensor"); sensor == nil || *sensor.Sensor.Value != 40000 {
 		t.Errorf("expected the polled sensor, got %+v", sensor)
 	}
 	// every poll adds a sample, at the time of the poll

@@ -83,7 +83,8 @@ func highestYAxisLabel(content string) int {
 }
 
 // The trail comes from the samples in the store (filled by the history of the daemon right after connecting), not
-// from the refreshes of the component: the (PWM, RPM) means of the last 200 buckets of 500ms, without gaps.
+// from the refreshes of the component: the (PWM, RPM) means of the last 200 buckets of 500ms, without gaps. The PWM
+// values are those on the axis of the RPM curve (target values, see client.Fan.CurvePwm).
 func TestFanRpmCurveComponent_TrailFromSamples(t *testing.T) {
 	start := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 	var pwm, rpm state.Samples
@@ -98,7 +99,7 @@ func TestFanRpmCurveComponent_TrailFromSamples(t *testing.T) {
 		rpm.Times = append(rpm.Times, at)
 		rpm.Values = append(rpm.Values, float64(10*i))
 	}
-	fanState := &state.FanState{Fan: demo.NewSimulator().GetFans()["gpu-fan"], Pwm: pwm, Rpm: rpm}
+	fanState := &state.FanState{Fan: demo.NewSimulator().GetFans()["gpu-fan"], CurvePwm: pwm, Rpm: rpm}
 
 	component := NewFanRpmCurveComponent(tview.NewApplication(), fanState)
 	points := component.getHistory()

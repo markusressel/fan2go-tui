@@ -19,7 +19,8 @@ const Retention = 15 * time.Minute
 const MinHoldGap = 2 * time.Second
 
 // Samples is a time series: the values of one series of an item (e.g. the RPM of a fan) with the times they were
-// recorded at, oldest first, the times strictly increasing.
+// recorded at, oldest first, the times strictly increasing. A value the item didn't have at that time (null in the
+// push API, e.g. the RPM of a fan without RPM sensor, or a gap in the history) is NaN.
 //
 // A Samples returned by the store is never changed afterwards: the store only appends beyond its length (which the
 // returned slices don't see) or replaces the slices, so the UI can keep and read it without a lock and without
@@ -38,7 +39,7 @@ func (s Samples) Len() int {
 	return len(s.Times)
 }
 
-// Last returns the newest value, ok is false if there is none.
+// Last returns the newest value (NaN if it is missing), ok is false if there is none.
 func (s Samples) Last() (value float64, ok bool) {
 	if len(s.Values) == 0 {
 		return math.NaN(), false
@@ -132,7 +133,8 @@ func (s Samples) appendUnchecked(t time.Time, value float64) Samples {
 //
 // A bucket without samples is NaN (a gap) if the samples before and after it are more than max(2 * width,
 // MinHoldGap, two poll intervals of the store) apart, else it holds the value of the sample before it. Buckets before
-// the first sample are NaN.
+// the first sample are NaN. Missing values (NaN samples) don't count for the mean: a bucket with only missing values
+// is a gap, and so are the empty buckets after one.
 //
 // It finds the first bucket with a binary search and reads each sample in the buckets once.
 func (s Samples) Buckets(width time.Duration, n int) []float64 {
@@ -159,13 +161,20 @@ func (s Samples) Buckets(width time.Duration, n int) []float64 {
 		bucketEnd += w
 		sum := 0.0
 		count := 0
+		missing := false
 		for ; i < len(s.Times) && s.Times[i].UnixNano() < bucketEnd; i++ {
+			if math.IsNaN(s.Values[i]) {
+				missing = true
+				continue
+			}
 			sum += s.Values[i]
 			count++
 		}
 		switch {
 		case count > 0:
 			result[b] = sum / float64(count)
+		case missing:
+			result[b] = math.NaN()
 		case i > 0 && i < len(s.Times) && s.Times[i].Sub(s.Times[i-1]) <= maxGap:
 			result[b] = s.Values[i-1]
 		default:

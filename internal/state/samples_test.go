@@ -61,6 +61,10 @@ func TestSamples_Buckets(t *testing.T) {
 		{"the gap threshold grows with the width", ms(0, 3000), []float64{1, 2}, 2 * time.Second, 3, "_ 1 2"},
 		{"no samples", nil, nil, time.Second, 2, "_ _"},
 		{"older samples than the window are ignored", ms(0, 1000, 2000), []float64{100, 1, 2}, time.Second, 2, "1 2"},
+		// a missing value (null in the API) is a gap, not 0
+		{"a missing value is a gap", ms(0, 200, 400), []float64{1, math.NaN(), 3}, 200 * time.Millisecond, 3, "1 _ 3"},
+		{"missing values don't count for the mean", ms(0, 100, 200), []float64{1, math.NaN(), 5}, 200 * time.Millisecond, 2, "1 5"},
+		{"the line isn't held over a missing value", ms(0, 200, 1000), []float64{1, math.NaN(), 2}, 200 * time.Millisecond, 6, "1 _ _ _ _ 2"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

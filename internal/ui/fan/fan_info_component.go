@@ -83,7 +83,7 @@ func (c *FanInfoComponent) refresh() {
 	c.showWarnings(c.Warnings)
 
 	config := c.Fan.Config
-	c.configComponent.SetSections(append(txwidgets.StatusSections(c.Controller), txwidgets.FanConfigSections(config)...))
+	c.configComponent.SetSections(append(txwidgets.StatusSections(c.Controller, txwidgets.FanValueFields(c.Fan)...), txwidgets.FanConfigSections(config)...))
 }
 
 func (c *FanInfoComponent) ScrollHorizontal(delta int) {

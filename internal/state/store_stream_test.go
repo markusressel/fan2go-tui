@@ -19,17 +19,17 @@ func testSnapshot() *apiv1.Snapshot {
 		Fans: map[string]apiv1.Fan{
 			"cpu-fan": {
 				Config:       json.RawMessage(`{"id": "cpu-fan", "curve": "cpu-curve"}`),
-				MaxPwm:       255,
+				MaxPwm:       intPtr(255),
 				FanCurveData: map[int]float64{0: 0, 255: 1800},
-				FanValues:    apiv1.FanValues{Pwm: 100, Rpm: 1000},
+				FanValues:    apiv1.FanValues{Pwm: intPtr(100), Rpm: intPtr(1000)},
 			},
-			"case-fan": {Config: json.RawMessage(`{"id": "case-fan"}`), FanValues: apiv1.FanValues{Pwm: 50, Rpm: 500}},
+			"case-fan": {Config: json.RawMessage(`{"id": "case-fan"}`), FanValues: apiv1.FanValues{Pwm: intPtr(50), Rpm: intPtr(500)}},
 		},
 		Sensors: map[string]apiv1.Sensor{
-			"cpu-temp": {Config: json.RawMessage(`{"id": "cpu-temp", "hwMon": {"platform": "k10temp"}}`), SensorValues: apiv1.SensorValues{Value: 45000}},
+			"cpu-temp": {Config: json.RawMessage(`{"id": "cpu-temp", "hwMon": {"platform": "k10temp"}}`), SensorValues: apiv1.SensorValues{Value: floatPtr(45000)}},
 		},
 		Curves: map[string]apiv1.Curve{
-			"cpu-curve": {Config: json.RawMessage(`{"id": "cpu-curve", "linear": {"sensor": "cpu-temp"}}`), CurveValues: apiv1.CurveValues{Value: 120}},
+			"cpu-curve": {Config: json.RawMessage(`{"id": "cpu-curve", "linear": {"sensor": "cpu-temp"}}`), CurveValues: apiv1.CurveValues{Value: floatPtr(120)}},
 		},
 		Controllers: map[string]apiv1.ControllerState{"cpu-fan": {State: "running"}},
 		Warnings:    []apiv1.WarningEntry{{Kind: "fan", ID: "cpu-fan", Code: "flatRpmCurve", Message: "flat"}},
@@ -41,9 +41,9 @@ func testValues(seq uint64, value int) *apiv1.Values {
 		Generation:  "gen-1",
 		Seq:         seq,
 		Time:        testTime.Add(time.Duration(seq) * time.Second),
-		Fans:        map[string]apiv1.FanValues{"cpu-fan": {Pwm: value, Rpm: 10 * value}, "unknown-fan": {Pwm: 1}},
-		Sensors:     map[string]apiv1.SensorValues{"cpu-temp": {Value: float64(1000 * value)}},
-		Curves:      map[string]apiv1.CurveValues{"cpu-curve": {Value: float64(value)}},
+		Fans:        map[string]apiv1.FanValues{"cpu-fan": {Pwm: intPtr(value), Rpm: intPtr(10 * value)}, "unknown-fan": {Pwm: intPtr(1)}},
+		Sensors:     map[string]apiv1.SensorValues{"cpu-temp": {Value: floatPtr(float64(1000 * value))}},
+		Curves:      map[string]apiv1.CurveValues{"cpu-curve": {Value: floatPtr(float64(value))}},
 		Controllers: map[string]apiv1.ControllerState{"cpu-fan": {State: "stopped", Error: "boom"}},
 	}
 }
@@ -55,7 +55,7 @@ func TestStore_ApplySnapshot(t *testing.T) {
 	}
 
 	fan := store.GetFanState("cpu-fan")
-	if fan == nil || fan.Fan.Config.Curve != "cpu-curve" || fan.Fan.Pwm != 100 || fan.Fan.MaxPwm != 255 || len(fan.Fan.FanCurveData) != 2 {
+	if fan == nil || fan.Fan.Config.Curve != "cpu-curve" || *fan.Fan.Pwm != 100 || *fan.Fan.MaxPwm != 255 || len(fan.Fan.FanCurveData) != 2 {
 		t.Fatalf("unexpected fan: %+v", fan)
 	}
 	if fan.Rpm.Len() != 1 || fan.Rpm.Values[0] != 1000 || fan.Pwm.Values[0] != 100 || !fan.Rpm.Times[0].Equal(testTime) {
@@ -71,7 +71,7 @@ func TestStore_ApplySnapshot(t *testing.T) {
 		t.Errorf("unexpected case-fan: %+v", other)
 	}
 	sensor := store.GetSensorState("cpu-temp")
-	if sensor == nil || sensor.Sensor.Config.HwMon == nil || sensor.Sensor.Value != 45000 || sensor.History.Values[0] != 45 {
+	if sensor == nil || sensor.Sensor.Config.HwMon == nil || *sensor.Sensor.Value != 45000 || sensor.History.Values[0] != 45 {
 		t.Errorf("unexpected sensor (the history is in degrees): %+v", sensor)
 	}
 	curve := store.GetCurveState("cpu-curve")
@@ -84,7 +84,7 @@ func TestStore_ApplySnapshot(t *testing.T) {
 	next := testSnapshot()
 	next.Time = testTime.Add(time.Minute)
 	delete(next.Fans, "case-fan")
-	next.Fans["cpu-fan"] = apiv1.Fan{Config: json.RawMessage(`{"id": "cpu-fan", "curve": "other-curve"}`), FanValues: apiv1.FanValues{Pwm: 200, Rpm: 2000}}
+	next.Fans["cpu-fan"] = apiv1.Fan{Config: json.RawMessage(`{"id": "cpu-fan", "curve": "other-curve"}`), FanValues: apiv1.FanValues{Pwm: intPtr(200), Rpm: intPtr(2000)}}
 	next.Controllers = nil
 	next.Warnings = nil
 	if err := store.ApplySnapshot(next); err != nil {
@@ -104,7 +104,7 @@ func TestStore_ApplySnapshot(t *testing.T) {
 
 func TestStore_ApplySnapshotWithAnInvalidConfig(t *testing.T) {
 	snapshot := testSnapshot()
-	snapshot.Sensors["cpu-temp"] = apiv1.Sensor{Config: json.RawMessage(`{"id": 1}`), SensorValues: apiv1.SensorValues{Value: 1000}}
+	snapshot.Sensors["cpu-temp"] = apiv1.Sensor{Config: json.RawMessage(`{"id": 1}`), SensorValues: apiv1.SensorValues{Value: floatPtr(1000)}}
 
 	store := NewStore()
 	if err := store.ApplySnapshot(snapshot); err == nil {
@@ -135,10 +135,10 @@ func TestStore_ApplyValues(t *testing.T) {
 	if fan.Pwm.Values[3] != 4 || fan.Rpm.Values[3] != 40 || !fan.Rpm.Times[3].Equal(testTime.Add(4*time.Second)) {
 		t.Errorf("unexpected last sample: %v %v", fan.Pwm, fan.Rpm)
 	}
-	if fan.Fan.Pwm != 4 || fan.Fan.Config.Curve != "cpu-curve" || len(fan.Fan.FanCurveData) != 2 {
+	if *fan.Fan.Pwm != 4 || fan.Fan.Config.Curve != "cpu-curve" || len(fan.Fan.FanCurveData) != 2 {
 		t.Errorf("expected the new values and the static data, got %+v", fan.Fan)
 	}
-	if before.Pwm != 100 {
+	if *before.Pwm != 100 {
 		t.Errorf("expected the fan returned before to stay unchanged, got %d", before.Pwm)
 	}
 	if fan.Controller == nil || fan.Controller.State != "stopped" || fan.Controller.Error != "boom" {
@@ -146,13 +146,13 @@ func TestStore_ApplyValues(t *testing.T) {
 	}
 	// case-fan had no values in the events: it keeps its last value, which is its sample (no gap in the graph)
 	other := store.GetFanState("case-fan")
-	if other.Rpm.Len() != 4 || other.Rpm.Values[3] != other.Rpm.Values[0] || other.Fan.Rpm != int(other.Rpm.Values[0]) {
+	if other.Rpm.Len() != 4 || other.Rpm.Values[3] != other.Rpm.Values[0] || *other.Fan.Rpm != int(other.Rpm.Values[0]) {
 		t.Errorf("expected the last value as sample for items without values, got %v %+v", other.Rpm, other.Fan)
 	}
 	if store.GetFanState("unknown-fan") != nil {
 		t.Errorf("expected values of unknown items to be ignored")
 	}
-	if sensor := store.GetSensorState("cpu-temp"); sensor.History.Len() != 4 || sensor.History.Values[3] != 4 || sensor.Sensor.Value != 4000 {
+	if sensor := store.GetSensorState("cpu-temp"); sensor.History.Len() != 4 || sensor.History.Values[3] != 4 || *sensor.Sensor.Value != 4000 {
 		t.Errorf("unexpected sensor: %v %+v", sensor.History, sensor.Sensor)
 	}
 	if curve := store.GetCurveState("cpu-curve"); curve.History.Len() != 4 || curve.History.Values[3] != 4 {
@@ -162,6 +162,36 @@ func TestStore_ApplyValues(t *testing.T) {
 
 // The store keeps the samples of the last Retention, whatever the rate of the samples: 4500 at the default control
 // cycle of 200ms.
+// A value an item doesn't have (null) is a gap in its samples, not 0. A daemon before fan2go 1.0 sent snake_case
+// controller states.
+func TestStore_ApplyValuesWithMissingValues(t *testing.T) {
+	store := NewStore()
+	_ = store.ApplySnapshot(testSnapshot())
+	values := testValues(1, 4)
+	values.Fans["cpu-fan"] = apiv1.FanValues{Pwm: intPtr(4), TargetPwm: intPtr(3)}
+	values.Sensors["cpu-temp"] = apiv1.SensorValues{}
+	values.Curves["cpu-curve"] = apiv1.CurveValues{}
+	values.Controllers["cpu-fan"] = apiv1.ControllerState{State: "waiting_for_sensors"}
+	store.ApplyValues(values)
+
+	fan := store.GetFanState("cpu-fan")
+	if fan.Fan.Rpm != nil || format(fan.Rpm.Values) != "1000 _" || format(fan.Pwm.Values) != "100 4" {
+		t.Errorf("expected a gap in the RPM, got %v %v", format(fan.Rpm.Values), format(fan.Pwm.Values))
+	}
+	if format(fan.CurvePwm.Values) != "100 3" {
+		t.Errorf("expected the target PWM on the axis of the RPM curve, got %v", format(fan.CurvePwm.Values))
+	}
+	if sensor := store.GetSensorState("cpu-temp"); format(sensor.History.Values) != "45 _" {
+		t.Errorf("expected a gap in the sensor, got %v", format(sensor.History.Values))
+	}
+	if curve := store.GetCurveState("cpu-curve"); format(curve.History.Values) != "120 _" {
+		t.Errorf("expected a gap in the curve, got %v", format(curve.History.Values))
+	}
+	if fan.Controller == nil || fan.Controller.State != "waitingForSensors" {
+		t.Errorf("expected the camelCase state, got %+v", fan.Controller)
+	}
+}
+
 func TestStore_ApplyValuesKeepsTheRetention(t *testing.T) {
 	store := NewStore()
 	_ = store.ApplySnapshot(testSnapshot())
@@ -199,7 +229,7 @@ func TestStore_ApplyValuesSkipsSamplesThatAreNotNewer(t *testing.T) {
 	if fan.Rpm.Len() != 1 || fan.Rpm.Values[0] != 1000 {
 		t.Errorf("expected only the sample of the snapshot, got %v", fan.Rpm)
 	}
-	if fan.Fan.Rpm != 80 {
+	if *fan.Fan.Rpm != 80 {
 		t.Errorf("expected the values of the fan to be updated anyway, got %d", fan.Fan.Rpm)
 	}
 }
@@ -212,13 +242,13 @@ func TestStore_ApplyFan(t *testing.T) {
 	err := store.ApplyFan(&apiv1.FanUpdate{ID: "cpu-fan", Fan: apiv1.Fan{
 		Config:       json.RawMessage(`{"id": "cpu-fan", "curve": "new-curve"}`),
 		FanCurveData: map[int]float64{0: 0, 128: 900, 255: 1700},
-		FanValues:    apiv1.FanValues{Pwm: 7, Rpm: 70},
+		FanValues:    apiv1.FanValues{Pwm: intPtr(7), Rpm: intPtr(70)},
 	}})
 	if err != nil {
 		t.Fatalf("ApplyFan: %v", err)
 	}
 	fan := store.GetFanState("cpu-fan")
-	if fan.Fan.Config.Curve != "new-curve" || len(fan.Fan.FanCurveData) != 3 || fan.Fan.Pwm != 7 {
+	if fan.Fan.Config.Curve != "new-curve" || len(fan.Fan.FanCurveData) != 3 || *fan.Fan.Pwm != 7 {
 		t.Errorf("expected the new static data, got %+v", fan.Fan)
 	}
 	if fan.Rpm.Len() != 2 {
@@ -272,11 +302,11 @@ func TestStore_SetControllers(t *testing.T) {
 	store := NewStore()
 	_ = store.ApplySnapshot(testSnapshot())
 	since := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
-	controllers := map[string]apiv1.ControllerState{"cpu-fan": {State: "failed", Since: since, Error: "stuck"}}
+	controllers := map[string]apiv1.ControllerState{"cpu-fan": {State: "failed", Since: &since, Error: "stuck"}}
 	store.SetControllers(controllers)
 	controllers["cpu-fan"] = apiv1.ControllerState{State: "changed"}
 
-	expected := &apiv1.ControllerState{State: "failed", Since: since, Error: "stuck"}
+	expected := &apiv1.ControllerState{State: "failed", Since: &since, Error: "stuck"}
 	if controller := store.GetFanState("cpu-fan").Controller; !reflect.DeepEqual(controller, expected) {
 		t.Errorf("expected the controller state %+v, got %+v", expected, controller)
 	}

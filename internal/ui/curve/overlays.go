@@ -16,10 +16,10 @@ func newCurrentCurveYAxisLabelOverlay(getCurve func() *client.Curve) *graph.YAxi
 	return graph.NewYAxisValueLabelOverlay(
 		func() float64 {
 			curve := getCurve()
-			if curve == nil {
+			if curve == nil || curve.Value == nil {
 				return math.NaN()
 			}
-			return curve.Value
+			return *curve.Value
 		},
 		func(v float64) string {
 			return strconv.Itoa(int(v))

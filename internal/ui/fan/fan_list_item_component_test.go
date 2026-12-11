@@ -53,7 +53,7 @@ func TestHasFanCurveData(t *testing.T) {
 func TestFanListItemComponentSwitchesFromHistoryToCurve(t *testing.T) {
 	app := tview.NewApplication()
 
-	historyFan := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: 30, Rpm: 1200}}
+	historyFan := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: intPtr(30), Rpm: intPtr(1200)}}
 	c := NewFanListItemComponent(app, &state.FanState{Fan: historyFan}, nil)
 
 	if c.fanGraphComponent == nil || c.fanRpmCurveComponent != nil {
@@ -61,7 +61,7 @@ func TestFanListItemComponentSwitchesFromHistoryToCurve(t *testing.T) {
 	}
 
 	curveData := map[int]float64{30: 1200}
-	curveFan := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: 30, Rpm: 1200}, FanCurveData: curveData}
+	curveFan := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: intPtr(30), Rpm: intPtr(1200)}, FanCurveData: curveData}
 	c.SetFan(&state.FanState{Fan: curveFan})
 
 	if c.fanGraphComponent != nil || c.fanRpmCurveComponent == nil {
@@ -73,14 +73,14 @@ func TestFanListItemComponentSwitchesFromCurveToHistory(t *testing.T) {
 	app := tview.NewApplication()
 
 	curveData := map[int]float64{20: 900}
-	curveFan := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: 20, Rpm: 900}, FanCurveData: curveData}
+	curveFan := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: intPtr(20), Rpm: intPtr(900)}, FanCurveData: curveData}
 	c := NewFanListItemComponent(app, &state.FanState{Fan: curveFan}, nil)
 
 	if c.fanGraphComponent != nil || c.fanRpmCurveComponent == nil {
 		t.Fatalf("expected curve variant on initialization")
 	}
 
-	historyFan := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: 15, Rpm: 800}}
+	historyFan := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: intPtr(15), Rpm: intPtr(800)}}
 	c.SetFan(&state.FanState{Fan: historyFan})
 
 	if c.fanGraphComponent == nil || c.fanRpmCurveComponent != nil {
@@ -92,7 +92,7 @@ func TestFanListItemComponentUpdatesCurveSeriesWithoutRebuild(t *testing.T) {
 	app := tview.NewApplication()
 
 	curveDataA := map[int]float64{10: 1000}
-	fanA := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: 10, Rpm: 1000}, FanCurveData: curveDataA}
+	fanA := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: intPtr(10), Rpm: intPtr(1000)}, FanCurveData: curveDataA}
 	c := NewFanListItemComponent(app, &state.FanState{Fan: fanA}, nil)
 
 	curveComponent := c.fanRpmCurveComponent
@@ -101,7 +101,7 @@ func TestFanListItemComponentUpdatesCurveSeriesWithoutRebuild(t *testing.T) {
 	}
 
 	curveDataB := map[int]float64{20: 2000, 30: 3000}
-	fanB := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: 20, Rpm: 2000}, FanCurveData: curveDataB}
+	fanB := &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Pwm: intPtr(20), Rpm: intPtr(2000)}, FanCurveData: curveDataB}
 	c.SetFan(&state.FanState{Fan: fanB})
 
 	if c.fanRpmCurveComponent != curveComponent {

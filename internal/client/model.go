@@ -3,7 +3,7 @@ package client
 import (
 	"encoding/json"
 	"fmt"
-	"time"
+	"strings"
 
 	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
@@ -65,42 +65,85 @@ func decodeConfig(kind string, id string, raw json.RawMessage, target any) error
 	return nil
 }
 
-// RestSensor is the JSON form of a sensor in the REST API (GET /sensor/<id>), which names some fields differently
-// than the push API.
-type RestSensor struct {
-	Label               string       `json:"label,omitempty"`
-	Config              SensorConfig `json:"configuration"`
-	MovingAvg           float64      `json:"movingAvg"`
-	LastReadingTime     time.Time    `json:"lastReadingTime,omitzero"`
-	ConsecutiveFailures int          `json:"consecutiveFailures"`
-	ReadFailures        int          `json:"readFailures"`
-	Stale               bool         `json:"stale"`
-}
-
-// Sensor converts the REST form into the one the UI uses.
-func (s *RestSensor) Sensor() *Sensor {
-	return &Sensor{
-		Label:  s.Label,
-		Config: s.Config,
-		SensorValues: apiv1.SensorValues{
-			Value:               s.MovingAvg,
-			LastReadingTime:     s.LastReadingTime,
-			ConsecutiveFailures: s.ConsecutiveFailures,
-			ReadFailures:        s.ReadFailures,
-			Stale:               s.Stale,
-		},
+// CurvePwm returns the PWM value of the fan on the axis of its RPM curve: the target PWM value (before the pwmMap,
+// like the keys of FanCurveData), or the raw PWM value where the daemon has no target (daemons before fan2go 1.0, a
+// fan fan2go doesn't control at the moment). nil if neither is known.
+func (f *Fan) CurvePwm() *int {
+	if f.TargetPwm != nil {
+		return f.TargetPwm
 	}
+	return f.Pwm
 }
 
-// NewRestSensor converts a sensor into its REST form, e.g. for a server that simulates the REST API.
-func NewRestSensor(sensor *Sensor) *RestSensor {
-	return &RestSensor{
-		Label:               sensor.Label,
-		Config:              sensor.Config,
-		MovingAvg:           sensor.Value,
-		LastReadingTime:     sensor.LastReadingTime,
-		ConsecutiveFailures: sensor.ConsecutiveFailures,
-		ReadFailures:        sensor.ReadFailures,
-		Stale:               sensor.Stale,
+// UnmarshalJSON decodes a fan of the REST API (GET /fan/<id>). Besides the form of fan2go 1.0, it accepts the one of
+// older daemons, whose cmd and file fans named their RPM moving average "movingAvg".
+func (f *Fan) UnmarshalJSON(data []byte) error {
+	type plain Fan
+	var decoded struct {
+		plain
+		MovingAvg *float64 `json:"movingAvg"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*f = Fan(decoded.plain)
+	if decoded.MovingAvg != nil && (f.RpmMovingAvg == nil || *f.RpmMovingAvg == 0) {
+		f.RpmMovingAvg = decoded.MovingAvg
+	}
+	return nil
+}
+
+// UnmarshalJSON decodes a sensor of the REST API (GET /sensor/<id>). Besides the form of fan2go 1.0, it accepts the
+// one of older daemons: the config as "configuration", the value as "movingAvg", and a zero lastReadingTime before
+// the first reading.
+func (s *Sensor) UnmarshalJSON(data []byte) error {
+	type plain Sensor
+	var decoded struct {
+		plain
+		Configuration *SensorConfig `json:"configuration"`
+		MovingAvg     *float64      `json:"movingAvg"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	*s = Sensor(decoded.plain)
+	if decoded.Configuration != nil && s.Config.ID == "" {
+		s.Config = *decoded.Configuration
+	}
+	if decoded.MovingAvg != nil && s.Value == nil {
+		s.Value = decoded.MovingAvg
+	}
+	if s.LastReadingTime != nil && s.LastReadingTime.IsZero() {
+		s.LastReadingTime = nil
+	}
+	return nil
+}
+
+// NormalizeControllerState returns a controller state in the form of fan2go 1.0: camelCase. Older daemons sent
+// snake_case states (e.g. "waiting_for_sensors" instead of "waitingForSensors").
+func NormalizeControllerState(state string) string {
+	if !strings.Contains(state, "_") {
+		return state
+	}
+	parts := strings.Split(state, "_")
+	var result strings.Builder
+	result.WriteString(parts[0])
+	for _, part := range parts[1:] {
+		if part == "" {
+			continue
+		}
+		result.WriteString(strings.ToUpper(part[:1]))
+		result.WriteString(part[1:])
+	}
+	return result.String()
+}
+
+// NormalizeControllerStates normalizes the states of the controllers in place, see NormalizeControllerState.
+func NormalizeControllerStates(controllers map[string]apiv1.ControllerState) {
+	for id, controller := range controllers {
+		if normalized := NormalizeControllerState(controller.State); normalized != controller.State {
+			controller.State = normalized
+			controllers[id] = controller
+		}
 	}
 }

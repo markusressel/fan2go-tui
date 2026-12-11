@@ -70,7 +70,7 @@ func NewFanRpmCurveComponent(application *tview.Application, fanState *state.Fan
 					if fan == nil {
 						return math.NaN()
 					}
-					return float64(fan.Pwm)
+					return intOrNaN(fan.CurvePwm())
 				},
 			).WithColor(theme.Colors.Graph.CurrentPwmLine),
 			graph.Marker(
@@ -79,7 +79,7 @@ func NewFanRpmCurveComponent(application *tview.Application, fanState *state.Fan
 					if fan == nil {
 						return graph.XY{X: math.NaN(), Y: math.NaN()}
 					}
-					return graph.XY{X: float64(fan.Pwm), Y: float64(fan.Rpm)}
+					return graph.XY{X: intOrNaN(fan.CurvePwm()), Y: intOrNaN(fan.Rpm)}
 				},
 			).WithColor(theme.Colors.Graph.CurrentRpmMarker),
 			graph.Trail(c.getHistory).
@@ -123,7 +123,7 @@ func (c *FanRpmCurveComponent) getHistory() []graph.XY {
 	if c == nil || c.FanState == nil {
 		return nil
 	}
-	return trailPoints(c.FanState.Pwm, c.FanState.Rpm, fanRpmCurveTrailStep, fanRpmCurveTrailHistorySize)
+	return trailPoints(c.FanState.CurvePwm, c.FanState.Rpm, fanRpmCurveTrailStep, fanRpmCurveTrailHistorySize)
 }
 
 // trailPoints returns the (PWM, RPM) pairs of the last n buckets of step, oldest first, without gaps. PWM and RPM of a

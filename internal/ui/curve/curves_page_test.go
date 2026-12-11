@@ -91,7 +91,7 @@ func TestCurvesPage_ShortcutMap(t *testing.T) {
 func TestCurveListItemComponent_ScrollAndSetCurve(t *testing.T) {
 	app := tview.NewApplication()
 	curve := &client.Curve{
-		CurveValues: apiv1.CurveValues{Value: 50.0},
+		CurveValues: apiv1.CurveValues{Value: floatPtr(50.0)},
 		Config: client.CurveConfig{
 			ID: "test-curve",
 			Linear: &client.LinearCurveConfig{
@@ -114,7 +114,7 @@ func TestCurveListItemComponent_ScrollAndSetCurve(t *testing.T) {
 
 	// Test SetCurve update
 	curve2 := &client.Curve{
-		CurveValues: apiv1.CurveValues{Value: 75.0},
+		CurveValues: apiv1.CurveValues{Value: floatPtr(75.0)},
 		Config: client.CurveConfig{
 			ID: "test-curve",
 			Linear: &client.LinearCurveConfig{

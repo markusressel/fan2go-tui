@@ -83,24 +83,24 @@ func TestSimulator_Tick(t *testing.T) {
 
 	fans := sim.GetFans()
 	for id, f := range fans {
-		if f.Pwm < 0 || f.Pwm > 255 {
-			t.Fatalf("fan %s PWM %d out of range [0, 255]", id, f.Pwm)
+		if *f.Pwm < 0 || *f.Pwm > 255 {
+			t.Fatalf("fan %s PWM %d out of range [0, 255]", id, *f.Pwm)
 		}
-		if f.Rpm < 0 || f.Rpm > 6000 {
-			t.Fatalf("fan %s RPM %d out of reasonable range", id, f.Rpm)
+		if *f.Rpm < 0 || *f.Rpm > 6000 {
+			t.Fatalf("fan %s RPM %d out of reasonable range", id, *f.Rpm)
 		}
 	}
 
 	curves := sim.GetCurves()
 	for id, c := range curves {
-		if c.Value < 0 || c.Value > 255 {
-			t.Fatalf("curve %s value %f out of range [0, 255]", id, c.Value)
+		if *c.Value < 0 || *c.Value > 255 {
+			t.Fatalf("curve %s value %f out of range [0, 255]", id, *c.Value)
 		}
 	}
 
 	sensors := sim.GetSensors()
 	for id, s := range sensors {
-		tempC := s.Value / 1000.0
+		tempC := *s.Value / 1000.0
 		if tempC < 10.0 || tempC > 110.0 {
 			t.Fatalf("sensor %s temp %f C out of reasonable range", id, tempC)
 		}

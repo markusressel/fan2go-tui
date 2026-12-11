@@ -133,7 +133,7 @@ func TestServer_IntegrationWithApiClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetFan after ticks failed: %v", err)
 	}
-	if updatedCpuFan.Pwm < 0 || updatedCpuFan.Pwm > 255 {
+	if *updatedCpuFan.Pwm < 0 || *updatedCpuFan.Pwm > 255 {
 		t.Fatalf("updated PWM out of range: %d", updatedCpuFan.Pwm)
 	}
 }
