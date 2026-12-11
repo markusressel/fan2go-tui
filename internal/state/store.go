@@ -58,6 +58,8 @@ type Store struct {
 	liveSince  time.Time
 
 	retention time.Duration
+	// holdGap is the holdGap of the samples handed out, see SetPollInterval
+	holdGap time.Duration
 }
 
 func NewStore() *Store {
@@ -68,6 +70,21 @@ func NewStore() *Store {
 		controllers: make(map[string]apiv1.ControllerState),
 		retention:   Retention,
 	}
+}
+
+// SetPollInterval sets the time between two polls of a daemon without the push API. The graphs hold their lines over
+// two poll intervals (see Samples.Buckets): polled samples are further apart than the control cycles of the push API,
+// and the empty buckets between them are not gaps.
+func (s *Store) SetPollInterval(interval time.Duration) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.holdGap = 2 * interval
+}
+
+// handOut returns samples to hand out to the UI, with the holdGap of the store.
+func (s *Store) handOut(samples Samples) Samples {
+	samples.holdGap = s.holdGap
+	return samples
 }
 
 func (s *Store) appendFanSample(fs *FanState, t time.Time) {
@@ -365,8 +382,8 @@ func (s *Store) GetFanState(id string) *FanState {
 	}
 	result := &FanState{
 		Fan:      fs.Fan,
-		Rpm:      fs.Rpm,
-		Pwm:      fs.Pwm,
+		Rpm:      s.handOut(fs.Rpm),
+		Pwm:      s.handOut(fs.Pwm),
 		Warnings: s.warningsOf("fan", id),
 	}
 	if controller, ok := s.controllers[id]; ok {
@@ -385,7 +402,7 @@ func (s *Store) GetCurveState(id string) *CurveState {
 	}
 	return &CurveState{
 		Curve:    cs.Curve,
-		History:  cs.History,
+		History:  s.handOut(cs.History),
 		Warnings: s.warningsOf("curve", id),
 	}
 }
@@ -400,7 +417,7 @@ func (s *Store) GetSensorState(id string) *SensorState {
 	}
 	return &SensorState{
 		Sensor:   ss.Sensor,
-		History:  ss.History,
+		History:  s.handOut(ss.History),
 		Warnings: s.warningsOf("sensor", id),
 	}
 }

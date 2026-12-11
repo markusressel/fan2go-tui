@@ -14,7 +14,8 @@ const Retention = 15 * time.Minute
 // MinHoldGap is the time between two samples up to which Buckets draws an empty bucket between them with the value of
 // the sample before it (holds the line) instead of a gap. With the push API, samples are one control cycle apart; a
 // bucket can still be empty when the cycles jitter around a bucket boundary. Longer pauses (the daemon records only
-// while a client is connected, the connection was lost) are shown as gaps.
+// while a client is connected, the connection was lost) are shown as gaps. When polling, the store holds the line
+// over two poll intervals as well (see Store.SetPollInterval).
 const MinHoldGap = 2 * time.Second
 
 // Samples is a time series: the values of one series of an item (e.g. the RPM of a fan) with the times they were
@@ -26,6 +27,10 @@ const MinHoldGap = 2 * time.Second
 type Samples struct {
 	Times  []time.Time
 	Values []float64
+
+	// holdGap is the longest time between two samples that Buckets holds the line over, if longer than MinHoldGap
+	// (set by the store from its poll interval).
+	holdGap time.Duration
 }
 
 // Len returns the number of samples.
@@ -49,7 +54,8 @@ func (s Samples) Tail(n int) Samples {
 	if n >= len(s.Times) {
 		return s
 	}
-	return Samples{Times: s.Times[len(s.Times)-n:], Values: s.Values[len(s.Values)-n:]}
+	s.Times, s.Values = s.Times[len(s.Times)-n:], s.Values[len(s.Values)-n:]
+	return s
 }
 
 // append returns the samples with one sample appended, and without the samples that are older than retention before
@@ -70,7 +76,8 @@ func (s Samples) trim(cutoff time.Time) Samples {
 	if first == 0 {
 		return s
 	}
-	return Samples{Times: s.Times[first:], Values: s.Values[first:]}
+	s.Times, s.Values = s.Times[first:], s.Values[first:]
+	return s
 }
 
 // merge returns the samples merged with older ones, e.g. from the history of the daemon: the samples of older at or
@@ -124,7 +131,8 @@ func (s Samples) appendUnchecked(t time.Time, value float64) Samples {
 // samples arrive, so a graph of the buckets doesn't jitter between redraws, it moves by whole buckets.
 //
 // A bucket without samples is NaN (a gap) if the samples before and after it are more than max(2 * width,
-// MinHoldGap) apart, else it holds the value of the sample before it. Buckets before the first sample are NaN.
+// MinHoldGap, two poll intervals of the store) apart, else it holds the value of the sample before it. Buckets before
+// the first sample are NaN.
 //
 // It finds the first bucket with a binary search and reads each sample in the buckets once.
 func (s Samples) Buckets(width time.Duration, n int) []float64 {
@@ -143,7 +151,7 @@ func (s Samples) Buckets(width time.Duration, n int) []float64 {
 	newest := s.Times[len(s.Times)-1].UnixNano()
 	end := floorDiv(newest, w)*w + w
 	start := end - int64(n)*w
-	maxGap := max(2*width, MinHoldGap)
+	maxGap := max(2*width, MinHoldGap, s.holdGap)
 
 	i := sort.Search(len(s.Times), func(i int) bool { return s.Times[i].UnixNano() >= start })
 	bucketEnd := start

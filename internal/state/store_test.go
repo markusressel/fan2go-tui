@@ -145,3 +145,22 @@ func TestStore_StatesAreCopies(t *testing.T) {
 		t.Errorf("expected the new state to have all values, got %v", fanState.Rpm.Values)
 	}
 }
+
+// Regression: polled samples are a poll interval apart. With an interval longer than MinHoldGap, every empty bucket
+// between two polls was a gap, and the graphs showed single dots instead of lines.
+func TestStore_PolledSamplesHoldTheLine(t *testing.T) {
+	store := NewStore()
+	store.SetPollInterval(5 * time.Second)
+	start := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	for i, rpm := range []int{1000, 1100, 1200} {
+		fans := map[string]*client.Fan{"fan": {Config: client.FanConfig{ID: "fan"}, FanValues: apiv1.FanValues{Rpm: rpm}}}
+		store.updateFans(fans, start.Add(time.Duration(i)*5*time.Second))
+	}
+	// a pause of more than two poll intervals is still a gap
+	store.updateFans(map[string]*client.Fan{"fan": {Config: client.FanConfig{ID: "fan"}, FanValues: apiv1.FanValues{Rpm: 1300}}}, start.Add(30*time.Second))
+
+	buckets := store.GetFanState("fan").Rpm.Buckets(time.Second, 31)
+	if expected, actual := "1000 1000 1000 1000 1000 1100 1100 1100 1100 1100 1200 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 1300", format(buckets); actual != expected {
+		t.Errorf("expected %q, got %q", expected, actual)
+	}
+}

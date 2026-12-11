@@ -82,6 +82,7 @@ func NewDataSource(stream StreamClient, apiClient client.Fan2goApiClient, store 
 	if pollInterval <= 0 {
 		pollInterval = DefaultPollInterval
 	}
+	store.SetPollInterval(pollInterval)
 	return &DataSource{
 		stream:       stream,
 		poller:       NewPoller(apiClient, store, onUpdate),
