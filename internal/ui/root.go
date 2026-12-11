@@ -6,12 +6,12 @@ import (
 	"fan2go-tui/internal/configuration"
 	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/ui/dialog"
+	"fan2go-tui/internal/ui/graph"
 	"fan2go-tui/internal/ui/shortcut_helper"
 	"fan2go-tui/internal/ui/status_message"
 	"fan2go-tui/internal/ui/util"
 	"fan2go-tui/internal/uistate"
 	"fmt"
-	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -20,10 +20,6 @@ import (
 const (
 	Main             util.Page = "main"
 	ConnectingDialog util.Page = "connecting"
-)
-
-var (
-	UpdateIntervalStepSize = 100 * time.Millisecond
 )
 
 // CreateUi creates the application, restoring the last session with the configured fan2go daemon (see
@@ -117,10 +113,10 @@ func createUi(ctx context.Context, fullscreen bool) (*tview.Application, *MainPa
 			mainPage.header.UpdateShortcutHint()
 			return nil
 		} else if event.Rune() == '+' {
-			slowDownUpdateInterval(mainPage, source)
+			changeZoom(mainPage, graph.ZoomIn)
 			return nil
 		} else if event.Rune() == '-' {
-			speedUpUpdateInterval(mainPage, source)
+			changeZoom(mainPage, graph.ZoomOut)
 			return nil
 		} else if event.Modifiers() == tcell.ModNone && event.Key() == tcell.KeyBacktab {
 			mainPage.PreviousPage()
@@ -177,20 +173,14 @@ func queueUpdateDraw(ctx context.Context, application *tview.Application, f func
 	}
 }
 
-func speedUpUpdateInterval(mainPage *MainPage, source *state.DataSource) {
-	if configuration.CurrentConfig.Ui.UpdateInterval <= UpdateIntervalStepSize {
-		configuration.CurrentConfig.Ui.UpdateInterval = UpdateIntervalStepSize
-	} else {
-		configuration.CurrentConfig.Ui.UpdateInterval -= UpdateIntervalStepSize
+// changeZoom changes the zoom of the time series graphs with zoom (graph.ZoomIn or graph.ZoomOut) and redraws them
+// right away: the graphs are computed from the samples in the store, so no data has to be fetched.
+func changeZoom(mainPage *MainPage, zoom func() bool) {
+	if !zoom() {
+		return
 	}
-	source.SetInterval(configuration.CurrentConfig.Ui.UpdateInterval)
 	mainPage.UpdateHeader()
-}
-
-func slowDownUpdateInterval(mainPage *MainPage, source *state.DataSource) {
-	configuration.CurrentConfig.Ui.UpdateInterval += UpdateIntervalStepSize
-	source.SetInterval(configuration.CurrentConfig.Ui.UpdateInterval)
-	mainPage.UpdateHeader()
+	mainPage.Refresh()
 }
 
 // newerStateVersionMessage is the warning shown if the remembered state was saved by a newer version of the

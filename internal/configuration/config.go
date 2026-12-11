@@ -17,6 +17,7 @@ type Configuration struct {
 }
 
 type UiConfig struct {
+	// UpdateInterval is the time between two polls of a daemon without the push API.
 	UpdateInterval time.Duration `json:"updateInterval"`
 	// RestoreSession restores the last session (page and selections) when connecting to the same fan2go daemon again
 	RestoreSession bool `json:"restoreSession"`

@@ -19,11 +19,11 @@ import (
 )
 
 var testTiming = Timing{
-	InitialBackoff:   time.Millisecond,
-	MaxBackoff:       4 * time.Millisecond,
-	FallbackRetry:    time.Hour,
-	IntervalDebounce: 20 * time.Millisecond,
-	MinIdleTimeout:   10 * time.Second,
+	InitialBackoff: time.Millisecond,
+	MaxBackoff:     4 * time.Millisecond,
+	FallbackRetry:  time.Hour,
+	IdleTimeout:    10 * time.Second,
+	RedrawInterval: 200 * time.Millisecond,
 }
 
 // updates records the calls of onUpdate.
@@ -65,7 +65,7 @@ type sseServer struct {
 	*httptest.Server
 	connections atomic.Int32
 	mutex       sync.Mutex
-	intervals   []string
+	queries     []url.Values
 }
 
 func newSseServer(t *testing.T, handle func(connection int, r *http.Request, send func(eventType string, data any))) *sseServer {
@@ -77,7 +77,7 @@ func newSseServer(t *testing.T, handle func(connection int, r *http.Request, sen
 		}
 		connection := int(server.connections.Add(1))
 		server.mutex.Lock()
-		server.intervals = append(server.intervals, r.URL.Query().Get(apiv1.IntervalParam))
+		server.queries = append(server.queries, r.URL.Query())
 		server.mutex.Unlock()
 
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -98,10 +98,11 @@ func newSseServer(t *testing.T, handle func(connection int, r *http.Request, sen
 	return server
 }
 
-func (s *sseServer) getIntervals() []string {
+// getQueries returns the query parameters of each connection.
+func (s *sseServer) getQueries() []url.Values {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	return append([]string(nil), s.intervals...)
+	return append([]url.Values(nil), s.queries...)
 }
 
 func (s *sseServer) streamClient() *apiv1.Client {
@@ -130,6 +131,7 @@ func runSource(t *testing.T, source *DataSource) context.CancelFunc {
 func TestDataSource_AppliesStreamEvents(t *testing.T) {
 	server := newSseServer(t, func(connection int, r *http.Request, send func(string, any)) {
 		send(apiv1.EventSnapshot, testSnapshot())
+		send(apiv1.EventHistory, testHistory("gen-1", -3, -2, -1, 0))
 		for seq := uint64(2); seq <= 4; seq++ {
 			send(apiv1.EventValues, testValues(seq, int(seq)))
 		}
@@ -154,14 +156,16 @@ func TestDataSource_AppliesStreamEvents(t *testing.T) {
 	}, "expected all events to be applied")
 
 	fan := store.GetFanState("cpu-fan")
-	if len(fan.RpmValues) != 4 || fan.RpmValues[3] != 40 {
-		t.Errorf("expected one sample from the snapshot and one per values event, got %v", fan.RpmValues)
+	if fan.Rpm.Len() != 7 || fan.Rpm.Values[6] != 40 || fan.Rpm.Values[0] != -25 {
+		t.Errorf("expected 3 samples from the history, one from the snapshot and one per values event, got %v", fan.Rpm.Values)
 	}
 	if fan.Fan.Config.Curve != "new-curve" || len(fan.Warnings) != 0 {
 		t.Errorf("expected the fan event and the warnings event to be applied, got %+v, %v", fan.Fan, fan.Warnings)
 	}
-	if intervals := server.getIntervals(); len(intervals) != 1 || intervals[0] != "500ms" {
-		t.Errorf("expected one connection with the interval 500ms, got %v", intervals)
+	// every control cycle, and the history as far as the store keeps it
+	if queries := server.getQueries(); len(queries) != 1 || queries[0].Has(apiv1.IntervalParam) ||
+		queries[0].Get(apiv1.HistoryParam) != Retention.String() {
+		t.Errorf("expected one connection without an interval and with the history of the retention, got %v", queries)
 	}
 	if count, errs := u.get(); count == 0 || len(errs) != 0 {
 		t.Errorf("expected updates without errors, got %d, %v", count, errs)
@@ -181,6 +185,7 @@ func TestDataSource_ReconnectsAfterTheStreamEnded(t *testing.T) {
 			return
 		}
 		snapshot.Generation = "gen-2"
+		snapshot.Time = testTime.Add(time.Minute)
 		delete(snapshot.Fans, "case-fan")
 		send(apiv1.EventSnapshot, snapshot)
 		<-r.Context().Done()
@@ -194,7 +199,7 @@ func TestDataSource_ReconnectsAfterTheStreamEnded(t *testing.T) {
 
 	eventually(t, func() bool { return server.connections.Load() == 2 && store.GetFanState("case-fan") == nil },
 		"expected a reconnect and the new snapshot")
-	if fan := store.GetFanState("cpu-fan"); fan == nil || len(fan.RpmValues) != 2 {
+	if fan := store.GetFanState("cpu-fan"); fan == nil || fan.Rpm.Len() != 2 {
 		t.Errorf("expected cpu-fan to keep its history, got %+v", fan)
 	}
 	if _, errs := u.get(); len(errs) != 1 {
@@ -245,7 +250,7 @@ func TestDataSource_Backoff(t *testing.T) {
 	store := NewStore()
 	var u updates
 	source := NewDataSource(stream, &mockApiClient{}, store, time.Second, u.onUpdate)
-	source.SetTiming(Timing{InitialBackoff: 500 * time.Millisecond, MaxBackoff: 5 * time.Second, FallbackRetry: time.Minute, IntervalDebounce: time.Second, MinIdleTimeout: time.Minute})
+	source.SetTiming(Timing{InitialBackoff: 500 * time.Millisecond, MaxBackoff: 5 * time.Second, FallbackRetry: time.Minute, IdleTimeout: time.Minute, RedrawInterval: time.Second})
 	var sleeps []time.Duration
 	source.sleep = func(ctx context.Context, d time.Duration) { sleeps = append(sleeps, d) }
 	source.Run(ctx)
@@ -262,7 +267,8 @@ func TestDataSource_Backoff(t *testing.T) {
 	}
 }
 
-// Values events update the store on every event, but the UI at most about once per interval.
+// Values events update the store on every event, but the UI at most about once per Timing.RedrawInterval; the other
+// events right away.
 func TestDataSource_ThrottlesUpdatesOfValues(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -271,11 +277,12 @@ func TestDataSource_ThrottlesUpdatesOfValues(t *testing.T) {
 	stream := &fakeStream{cancel: cancel, script: []func(func(apiv1.Event) error) error{
 		func(onEvent func(apiv1.Event) error) error {
 			_ = onEvent(apiv1.Event{Type: apiv1.EventSnapshot, Snapshot: testSnapshot()})
+			_ = onEvent(apiv1.Event{Type: apiv1.EventHistory, History: testHistory("gen-1", -1)})
+			// 50ms apart: only the first one 150ms (3/4 of RedrawInterval) after the history is drawn
 			for seq := uint64(2); seq < 12; seq++ {
+				now = now.Add(50 * time.Millisecond)
 				_ = onEvent(apiv1.Event{Type: apiv1.EventValues, Values: testValues(seq, int(seq))})
 			}
-			now = now.Add(time.Second)
-			_ = onEvent(apiv1.Event{Type: apiv1.EventValues, Values: testValues(12, 12)})
 			_ = onEvent(apiv1.Event{Type: apiv1.EventWarnings, Warnings: nil})
 			return errors.New("connection reset")
 		},
@@ -284,16 +291,17 @@ func TestDataSource_ThrottlesUpdatesOfValues(t *testing.T) {
 	store := NewStore()
 	var u updates
 	source = NewDataSource(stream, &mockApiClient{}, store, time.Second, u.onUpdate)
+	source.SetTiming(testTiming)
 	source.now = func() time.Time { return now }
 	source.sleep = func(context.Context, time.Duration) {}
 	source.Run(ctx)
 
-	// the snapshot, the values event a second later and the warnings event
-	if count, _ := u.get(); count != 4 { // + the error that ended the fake stream
-		t.Errorf("expected 4 updates, got %d", count)
+	// the snapshot, the history, the values events at 150ms, 300ms, 450ms (10 events in 500ms) and the warnings
+	if count, _ := u.get(); count != 7 { // + the error that ended the fake stream
+		t.Errorf("expected 7 updates, got %d", count)
 	}
-	if fan := store.GetFanState("cpu-fan"); len(fan.RpmValues) != 12 {
-		t.Errorf("expected all values events in the store, got %d samples", len(fan.RpmValues))
+	if fan := store.GetFanState("cpu-fan"); fan.Rpm.Len() != 12 {
+		t.Errorf("expected all values events and the history in the store, got %d samples", fan.Rpm.Len())
 	}
 }
 
@@ -362,6 +370,10 @@ func TestDataSource_FallsBackToPolling(t *testing.T) {
 	if sensor := store.GetSensorState("rest-sensor"); sensor == nil || sensor.Sensor.Value != 40000 {
 		t.Errorf("expected the polled sensor, got %+v", sensor)
 	}
+	// every poll adds a sample, at the time of the poll
+	if fan := store.GetFanState("rest-fan"); fan == nil || fan.Rpm.Len() < 2 || fan.Rpm.Values[0] != 100 {
+		t.Errorf("expected a sample per poll, got %+v", fan)
+	}
 	if !source.Polling() || daemon.streamRequests.Load() != 1 {
 		t.Errorf("expected the data source to poll after one attempt to connect to the stream, got %v, %d attempts",
 			source.Polling(), daemon.streamRequests.Load())
@@ -384,87 +396,6 @@ func TestDataSource_FallsBackToPolling(t *testing.T) {
 	}
 }
 
-// fakeTimer is a debounce timer of the data source that only fires when the test calls fire.
-type fakeTimer struct {
-	f       func()
-	stopped atomic.Bool
-}
-
-func (t *fakeTimer) Stop() bool { return !t.stopped.Swap(true) }
-
-func (t *fakeTimer) fire() { t.f() }
-
-// fakeTimers records the debounce timers of a data source.
-type fakeTimers struct {
-	mutex  sync.Mutex
-	timers []*fakeTimer
-}
-
-func (f *fakeTimers) afterFunc(_ time.Duration, fn func()) stopper {
-	f.mutex.Lock()
-	defer f.mutex.Unlock()
-	timer := &fakeTimer{f: fn}
-	f.timers = append(f.timers, timer)
-	return timer
-}
-
-func (f *fakeTimers) get() []*fakeTimer {
-	f.mutex.Lock()
-	defer f.mutex.Unlock()
-	return append([]*fakeTimer(nil), f.timers...)
-}
-
-// contextRecorder is a StreamClient that remembers the context of the last connection.
-type contextRecorder struct {
-	StreamClient
-	last atomic.Pointer[context.Context]
-}
-
-func (c *contextRecorder) Stream(ctx context.Context, opts apiv1.StreamOptions, onEvent func(apiv1.Event) error) error {
-	c.last.Store(&ctx)
-	return c.StreamClient.Stream(ctx, opts, onEvent)
-}
-
-func TestDataSource_SetIntervalReconnects(t *testing.T) {
-	server := newSseServer(t, func(connection int, r *http.Request, send func(string, any)) {
-		send(apiv1.EventSnapshot, testSnapshot())
-		<-r.Context().Done()
-	})
-	store := NewStore()
-	var u updates
-	stream := &contextRecorder{StreamClient: server.streamClient()}
-	source := NewDataSource(stream, &mockApiClient{}, store, 500*time.Millisecond, u.onUpdate)
-	source.SetTiming(testTiming)
-	var timers fakeTimers
-	source.afterFunc = timers.afterFunc
-	runSource(t, source)
-	eventually(t, store.HasData, "expected the snapshot")
-
-	// key repeats: each one restarts the debounce, only the last interval is used
-	for _, interval := range []time.Duration{600, 700, 800} {
-		source.SetInterval(interval * time.Millisecond)
-	}
-	debounces := timers.get()
-	if len(debounces) != 3 || !debounces[0].stopped.Load() || !debounces[1].stopped.Load() || debounces[2].stopped.Load() {
-		t.Fatalf("expected each interval to restart the debounce")
-	}
-	debounces[2].fire()
-	eventually(t, func() bool { return server.connections.Load() == 2 }, "expected a reconnect")
-	if intervals := server.getIntervals(); fmt.Sprint(intervals) != "[500ms 800ms]" {
-		t.Errorf("expected one reconnect with the last interval, got %v", intervals)
-	}
-
-	// the same interval again doesn't reconnect: the current connection isn't cancelled
-	source.SetInterval(800 * time.Millisecond)
-	timers.get()[3].fire()
-	if err := (*stream.last.Load()).Err(); err != nil {
-		t.Errorf("expected no reconnect, but the stream was cancelled: %v", err)
-	}
-	if _, errs := u.get(); len(errs) != 0 {
-		t.Errorf("expected a reconnect for a new interval not to be reported as an error, got %v", errs)
-	}
-}
-
 func TestDataSource_ReconnectsAnIdleStream(t *testing.T) {
 	server := newSseServer(t, func(connection int, r *http.Request, send func(string, any)) {
 		send(apiv1.EventSnapshot, testSnapshot())
@@ -474,7 +405,7 @@ func TestDataSource_ReconnectsAnIdleStream(t *testing.T) {
 	var u updates
 	source := NewDataSource(server.streamClient(), &mockApiClient{}, store, time.Millisecond, u.onUpdate)
 	timing := testTiming
-	timing.MinIdleTimeout = 50 * time.Millisecond
+	timing.IdleTimeout = 50 * time.Millisecond
 	source.SetTiming(timing)
 	runSource(t, source)
 

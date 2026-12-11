@@ -3,6 +3,7 @@ package state
 import (
 	"errors"
 	"fan2go-tui/internal/client"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -10,18 +11,14 @@ import (
 	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
 
-// DefaultMaxHistory is the number of samples kept per series.
-const DefaultMaxHistory = 1000
-
 // FanState is a fan with the history of its values. The fan itself is never changed once it is in the store, an
-// update replaces it, so the UI can keep and read it without a lock.
+// update replaces it, so the UI can keep and read it without a lock. The same holds for the samples, see Samples.
 type FanState struct {
-	Fan       *client.Fan
-	RpmValues []float64
-	PwmValues []float64
-	// Times are the points in time of the samples in RpmValues and PwmValues (the time of the daemon's control cycle
-	// with the push API, the time of the request when polling).
-	Times []time.Time
+	Fan *client.Fan
+	// Rpm and Pwm are the values of the fan over the last Retention (at the time of the daemon's control cycle with
+	// the push API, the time of the request when polling).
+	Rpm Samples
+	Pwm Samples
 
 	// Controller is the state of the controller of the fan, nil if unknown (e.g. when polling).
 	Controller *apiv1.ControllerState
@@ -31,9 +28,8 @@ type FanState struct {
 
 // CurveState is a curve with the history of its value, see FanState.
 type CurveState struct {
-	Curve  *client.Curve
-	Values []float64
-	Times  []time.Time
+	Curve   *client.Curve
+	History Samples
 
 	Warnings []apiv1.WarningEntry
 }
@@ -41,9 +37,8 @@ type CurveState struct {
 // SensorState is a sensor with the history of its value, in degrees Celsius (the value of the sensor / 1000), see
 // FanState.
 type SensorState struct {
-	Sensor *client.Sensor
-	Values []float64
-	Times  []time.Time
+	Sensor  *client.Sensor
+	History Samples
 
 	Warnings []apiv1.WarningEntry
 }
@@ -57,7 +52,12 @@ type Store struct {
 	controllers map[string]apiv1.ControllerState
 	warnings    []apiv1.WarningEntry
 
-	maxHistory int
+	// generation is that of the last snapshot, liveSince the time of its sample: the history event that follows it
+	// fills the samples before liveSince.
+	generation string
+	liveSince  time.Time
+
+	retention time.Duration
 }
 
 func NewStore() *Store {
@@ -66,33 +66,21 @@ func NewStore() *Store {
 		Curves:      make(map[string]*CurveState),
 		Sensors:     make(map[string]*SensorState),
 		controllers: make(map[string]apiv1.ControllerState),
-		maxHistory:  DefaultMaxHistory,
+		retention:   Retention,
 	}
-}
-
-// appendSample appends value to history, dropping the oldest samples beyond maxHistory.
-func appendSample[T any](history []T, value T, maxHistory int) []T {
-	history = append(history, value)
-	if len(history) > maxHistory {
-		history = history[len(history)-maxHistory:]
-	}
-	return history
 }
 
 func (s *Store) appendFanSample(fs *FanState, t time.Time) {
-	fs.RpmValues = appendSample(fs.RpmValues, float64(fs.Fan.Rpm), s.maxHistory)
-	fs.PwmValues = appendSample(fs.PwmValues, float64(fs.Fan.Pwm), s.maxHistory)
-	fs.Times = appendSample(fs.Times, t, s.maxHistory)
+	fs.Rpm = fs.Rpm.append(t, float64(fs.Fan.Rpm), s.retention)
+	fs.Pwm = fs.Pwm.append(t, float64(fs.Fan.Pwm), s.retention)
 }
 
 func (s *Store) appendCurveSample(cs *CurveState, t time.Time) {
-	cs.Values = appendSample(cs.Values, cs.Curve.Value, s.maxHistory)
-	cs.Times = appendSample(cs.Times, t, s.maxHistory)
+	cs.History = cs.History.append(t, cs.Curve.Value, s.retention)
 }
 
 func (s *Store) appendSensorSample(ss *SensorState, t time.Time) {
-	ss.Values = appendSample(ss.Values, ss.Sensor.Value/1000.0, s.maxHistory)
-	ss.Times = appendSample(ss.Times, t, s.maxHistory)
+	ss.History = ss.History.append(t, ss.Sensor.Value/1000.0, s.retention)
 }
 
 // UpdateFans replaces the fans with the given ones (from polling), appending one sample to the history of each.
@@ -198,6 +186,8 @@ func (s *Store) ApplySnapshot(snapshot *apiv1.Snapshot) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	t := sampleTime(snapshot.Time)
+	s.generation = snapshot.Generation
+	s.liveSince = t
 	s.updateFans(fans, t)
 	s.updateCurves(curves, t)
 	s.updateSensors(sensors, t)
@@ -207,6 +197,70 @@ func (s *Store) ApplySnapshot(snapshot *apiv1.Snapshot) error {
 	}
 	s.warnings = slices.Clone(snapshot.Warnings)
 	return errors.Join(errs...)
+}
+
+// ApplyHistory applies a history event of the push API, which follows the snapshot: it adds the recorded samples
+// of the known items before the sample of the snapshot to their series. Samples the store already has (at the same
+// time, e.g. from an earlier connection) are kept, so a reconnect duplicates nothing and the times stay ordered.
+// Series of unknown items are ignored, and the whole event if it belongs to another generation than the snapshot.
+func (s *Store) ApplyHistory(history *apiv1.History) error {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if history.Generation != s.generation {
+		return fmt.Errorf("history of generation %q after a snapshot of generation %q", history.Generation, s.generation)
+	}
+
+	var errs []error
+	series := func(kind, id string, values []float64) (Samples, bool) {
+		if len(values) != len(history.Times) {
+			errs = append(errs, fmt.Errorf("%s %s: %d values for %d times", kind, id, len(values), len(history.Times)))
+			return Samples{}, false
+		}
+		return Samples{Times: history.Times, Values: values}, true
+	}
+	for id, fanSeries := range history.Fans {
+		fs := s.Fans[id]
+		if fs == nil {
+			continue
+		}
+		rpm, rpmOk := series("fan", id, intsToFloats(fanSeries.Rpm, 1))
+		pwm, pwmOk := series("fan", id, intsToFloats(fanSeries.Pwm, 1))
+		if rpmOk && pwmOk {
+			fs.Rpm = fs.Rpm.merge(rpm, s.liveSince, s.retention)
+			fs.Pwm = fs.Pwm.merge(pwm, s.liveSince, s.retention)
+		}
+	}
+	for id, curveSeries := range history.Curves {
+		if cs := s.Curves[id]; cs != nil {
+			if values, ok := series("curve", id, curveSeries.Value); ok {
+				cs.History = cs.History.merge(values, s.liveSince, s.retention)
+			}
+		}
+	}
+	for id, sensorSeries := range history.Sensors {
+		if ss := s.Sensors[id]; ss != nil {
+			if values, ok := series("sensor", id, scaleFloats(sensorSeries.Value, 1/1000.0)); ok {
+				ss.History = ss.History.merge(values, s.liveSince, s.retention)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func intsToFloats(values []int, factor float64) []float64 {
+	result := make([]float64, len(values))
+	for i, value := range values {
+		result[i] = float64(value) * factor
+	}
+	return result
+}
+
+func scaleFloats(values []float64, factor float64) []float64 {
+	result := make([]float64, len(values))
+	for i, value := range values {
+		result[i] = value * factor
+	}
+	return result
 }
 
 // ApplyValues applies a values event of the push API: it updates the values of the known items and appends exactly
@@ -300,8 +354,8 @@ func sampleTime(t time.Time) time.Time {
 	return t
 }
 
-// GetFanState returns a copy of the state of the fan, or nil if there is none. A copy, as the data source appends to
-// the value history while the UI reads it.
+// GetFanState returns the state of the fan, or nil if there is none. The data source keeps updating the store while
+// the UI reads it: the result is a copy of the state, and its samples are never changed (see Samples).
 func (s *Store) GetFanState(id string) *FanState {
 	s.mutex.RLock()
 	defer s.mutex.RUnlock()
@@ -310,11 +364,10 @@ func (s *Store) GetFanState(id string) *FanState {
 		return nil
 	}
 	result := &FanState{
-		Fan:       fs.Fan,
-		RpmValues: slices.Clone(fs.RpmValues),
-		PwmValues: slices.Clone(fs.PwmValues),
-		Times:     slices.Clone(fs.Times),
-		Warnings:  s.warningsOf("fan", id),
+		Fan:      fs.Fan,
+		Rpm:      fs.Rpm,
+		Pwm:      fs.Pwm,
+		Warnings: s.warningsOf("fan", id),
 	}
 	if controller, ok := s.controllers[id]; ok {
 		result.Controller = &controller
@@ -322,7 +375,7 @@ func (s *Store) GetFanState(id string) *FanState {
 	return result
 }
 
-// GetCurveState returns a copy of the state of the curve, or nil if there is none, see GetFanState.
+// GetCurveState returns the state of the curve, or nil if there is none, see GetFanState.
 func (s *Store) GetCurveState(id string) *CurveState {
 	s.mutex.RLock()
 	defer s.mutex.RUnlock()
@@ -332,13 +385,12 @@ func (s *Store) GetCurveState(id string) *CurveState {
 	}
 	return &CurveState{
 		Curve:    cs.Curve,
-		Values:   slices.Clone(cs.Values),
-		Times:    slices.Clone(cs.Times),
+		History:  cs.History,
 		Warnings: s.warningsOf("curve", id),
 	}
 }
 
-// GetSensorState returns a copy of the state of the sensor, or nil if there is none, see GetFanState.
+// GetSensorState returns the state of the sensor, or nil if there is none, see GetFanState.
 func (s *Store) GetSensorState(id string) *SensorState {
 	s.mutex.RLock()
 	defer s.mutex.RUnlock()
@@ -348,8 +400,7 @@ func (s *Store) GetSensorState(id string) *SensorState {
 	}
 	return &SensorState{
 		Sensor:   ss.Sensor,
-		Values:   slices.Clone(ss.Values),
-		Times:    slices.Clone(ss.Times),
+		History:  ss.History,
 		Warnings: s.warningsOf("sensor", id),
 	}
 }

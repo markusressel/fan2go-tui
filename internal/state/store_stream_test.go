@@ -57,8 +57,8 @@ func TestStore_ApplySnapshot(t *testing.T) {
 	if fan == nil || fan.Fan.Config.Curve != "cpu-curve" || fan.Fan.Pwm != 100 || fan.Fan.MaxPwm != 255 || len(fan.Fan.FanCurveData) != 2 {
 		t.Fatalf("unexpected fan: %+v", fan)
 	}
-	if len(fan.RpmValues) != 1 || fan.RpmValues[0] != 1000 || fan.PwmValues[0] != 100 || !fan.Times[0].Equal(testTime) {
-		t.Errorf("expected one sample at the time of the snapshot, got %v %v %v", fan.RpmValues, fan.PwmValues, fan.Times)
+	if fan.Rpm.Len() != 1 || fan.Rpm.Values[0] != 1000 || fan.Pwm.Values[0] != 100 || !fan.Rpm.Times[0].Equal(testTime) {
+		t.Errorf("expected one sample at the time of the snapshot, got %v %v", fan.Rpm, fan.Pwm)
 	}
 	if fan.Controller == nil || fan.Controller.State != "running" {
 		t.Errorf("unexpected controller: %v", fan.Controller)
@@ -70,17 +70,18 @@ func TestStore_ApplySnapshot(t *testing.T) {
 		t.Errorf("unexpected case-fan: %+v", other)
 	}
 	sensor := store.GetSensorState("cpu-temp")
-	if sensor == nil || sensor.Sensor.Config.HwMon == nil || sensor.Sensor.Value != 45000 || sensor.Values[0] != 45 {
+	if sensor == nil || sensor.Sensor.Config.HwMon == nil || sensor.Sensor.Value != 45000 || sensor.History.Values[0] != 45 {
 		t.Errorf("unexpected sensor (the history is in degrees): %+v", sensor)
 	}
 	curve := store.GetCurveState("cpu-curve")
-	if curve == nil || curve.Curve.Config.Linear == nil || curve.Values[0] != 120 {
+	if curve == nil || curve.Curve.Config.Linear == nil || curve.History.Values[0] != 120 {
 		t.Errorf("unexpected curve: %+v", curve)
 	}
 
 	// the next snapshot (e.g. after a reconnect or a config reload) replaces the items: the ones that still exist
 	// keep their history, the others are removed
 	next := testSnapshot()
+	next.Time = testTime.Add(time.Minute)
 	delete(next.Fans, "case-fan")
 	next.Fans["cpu-fan"] = apiv1.Fan{Config: json.RawMessage(`{"id": "cpu-fan", "curve": "other-curve"}`), FanValues: apiv1.FanValues{Pwm: 200, Rpm: 2000}}
 	next.Controllers = nil
@@ -92,7 +93,7 @@ func TestStore_ApplySnapshot(t *testing.T) {
 		t.Errorf("expected case-fan to be removed")
 	}
 	fan = store.GetFanState("cpu-fan")
-	if fan.Fan.Config.Curve != "other-curve" || len(fan.RpmValues) != 2 || fan.RpmValues[1] != 2000 {
+	if fan.Fan.Config.Curve != "other-curve" || fan.Rpm.Len() != 2 || fan.Rpm.Values[1] != 2000 {
 		t.Errorf("expected the new config and the history, got %+v", fan)
 	}
 	if fan.Controller != nil || len(fan.Warnings) != 0 {
@@ -108,7 +109,7 @@ func TestStore_ApplySnapshotWithAnInvalidConfig(t *testing.T) {
 	if err := store.ApplySnapshot(snapshot); err == nil {
 		t.Errorf("expected an error")
 	}
-	if sensor := store.GetSensorState("cpu-temp"); sensor == nil || sensor.Sensor.Config.ID != "cpu-temp" || sensor.Values[0] != 1 {
+	if sensor := store.GetSensorState("cpu-temp"); sensor == nil || sensor.Sensor.Config.ID != "cpu-temp" || sensor.History.Values[0] != 1 {
 		t.Errorf("expected the sensor with only its id in the config, got %+v", sensor)
 	}
 	if store.GetFanState("cpu-fan") == nil {
@@ -127,11 +128,11 @@ func TestStore_ApplyValues(t *testing.T) {
 
 	fan := store.GetFanState("cpu-fan")
 	// exactly one sample per values event and series
-	if len(fan.RpmValues) != 4 || len(fan.PwmValues) != 4 || len(fan.Times) != 4 {
-		t.Fatalf("expected 4 samples, got %v %v %v", fan.RpmValues, fan.PwmValues, fan.Times)
+	if fan.Rpm.Len() != 4 || fan.Pwm.Len() != 4 {
+		t.Fatalf("expected 4 samples, got %v %v", fan.Rpm, fan.Pwm)
 	}
-	if fan.PwmValues[3] != 4 || fan.RpmValues[3] != 40 || !fan.Times[3].Equal(testTime.Add(4*time.Second)) {
-		t.Errorf("unexpected last sample: %v %v %v", fan.PwmValues, fan.RpmValues, fan.Times)
+	if fan.Pwm.Values[3] != 4 || fan.Rpm.Values[3] != 40 || !fan.Rpm.Times[3].Equal(testTime.Add(4*time.Second)) {
+		t.Errorf("unexpected last sample: %v %v", fan.Pwm, fan.Rpm)
 	}
 	if fan.Fan.Pwm != 4 || fan.Fan.Config.Curve != "cpu-curve" || len(fan.Fan.FanCurveData) != 2 {
 		t.Errorf("expected the new values and the static data, got %+v", fan.Fan)
@@ -143,29 +144,61 @@ func TestStore_ApplyValues(t *testing.T) {
 		t.Errorf("unexpected controller: %v", fan.Controller)
 	}
 	// case-fan had no values in the events
-	if other := store.GetFanState("case-fan"); len(other.RpmValues) != 1 {
-		t.Errorf("expected no samples for items without values, got %v", other.RpmValues)
+	if other := store.GetFanState("case-fan"); other.Rpm.Len() != 1 {
+		t.Errorf("expected no samples for items without values, got %v", other.Rpm)
 	}
 	if store.GetFanState("unknown-fan") != nil {
 		t.Errorf("expected values of unknown items to be ignored")
 	}
-	if sensor := store.GetSensorState("cpu-temp"); len(sensor.Values) != 4 || sensor.Values[3] != 4 || sensor.Sensor.Value != 4000 {
-		t.Errorf("unexpected sensor: %v %+v", sensor.Values, sensor.Sensor)
+	if sensor := store.GetSensorState("cpu-temp"); sensor.History.Len() != 4 || sensor.History.Values[3] != 4 || sensor.Sensor.Value != 4000 {
+		t.Errorf("unexpected sensor: %v %+v", sensor.History, sensor.Sensor)
 	}
-	if curve := store.GetCurveState("cpu-curve"); len(curve.Values) != 4 || curve.Values[3] != 4 {
-		t.Errorf("unexpected curve: %v", curve.Values)
+	if curve := store.GetCurveState("cpu-curve"); curve.History.Len() != 4 || curve.History.Values[3] != 4 {
+		t.Errorf("unexpected curve: %v", curve.History)
 	}
 }
 
-func TestStore_ApplyValuesKeepsMaxHistory(t *testing.T) {
+// The store keeps the samples of the last Retention, whatever the rate of the samples: 4500 at the default control
+// cycle of 200ms.
+func TestStore_ApplyValuesKeepsTheRetention(t *testing.T) {
 	store := NewStore()
 	_ = store.ApplySnapshot(testSnapshot())
-	for seq := range uint64(DefaultMaxHistory + 10) {
-		store.ApplyValues(testValues(seq+2, int(seq)))
+	cycle := 200 * time.Millisecond
+	var last time.Time
+	for seq := range uint64(Retention/cycle + 500) {
+		values := testValues(seq+2, int(seq))
+		last = testTime.Add(time.Duration(seq+1) * cycle)
+		values.Time = last
+		store.ApplyValues(values)
 	}
+	for _, samples := range []Samples{store.GetFanState("cpu-fan").Rpm, store.GetCurveState("cpu-curve").History} {
+		// the sample exactly Retention before the newest one is kept
+		if samples.Len() != int(Retention/cycle)+1 || !samples.Times[0].Equal(last.Add(-Retention)) ||
+			!samples.Times[samples.Len()-1].Equal(last) {
+			t.Errorf("expected the samples of the last %v, got %d from %v to %v", Retention, samples.Len(),
+				samples.Times[0], samples.Times[samples.Len()-1])
+		}
+	}
+}
+
+// A values event of the same control cycle as the newest sample (e.g. the cycle of the snapshot) adds no sample: the
+// times stay strictly increasing.
+func TestStore_ApplyValuesSkipsSamplesThatAreNotNewer(t *testing.T) {
+	store := NewStore()
+	_ = store.ApplySnapshot(testSnapshot())
+	values := testValues(2, 7)
+	values.Time = testTime
+	store.ApplyValues(values)
+	values = testValues(3, 8)
+	values.Time = testTime.Add(-time.Second)
+	store.ApplyValues(values)
+
 	fan := store.GetFanState("cpu-fan")
-	if len(fan.RpmValues) != DefaultMaxHistory || len(fan.Times) != DefaultMaxHistory {
-		t.Errorf("expected %d samples, got %d, %d", DefaultMaxHistory, len(fan.RpmValues), len(fan.Times))
+	if fan.Rpm.Len() != 1 || fan.Rpm.Values[0] != 1000 {
+		t.Errorf("expected only the sample of the snapshot, got %v", fan.Rpm)
+	}
+	if fan.Fan.Rpm != 80 {
+		t.Errorf("expected the values of the fan to be updated anyway, got %d", fan.Fan.Rpm)
 	}
 }
 
@@ -186,8 +219,8 @@ func TestStore_ApplyFan(t *testing.T) {
 	if fan.Fan.Config.Curve != "new-curve" || len(fan.Fan.FanCurveData) != 3 || fan.Fan.Pwm != 7 {
 		t.Errorf("expected the new static data, got %+v", fan.Fan)
 	}
-	if len(fan.RpmValues) != 2 {
-		t.Errorf("expected the history to be kept, got %v", fan.RpmValues)
+	if fan.Rpm.Len() != 2 {
+		t.Errorf("expected the history to be kept, got %v", fan.Rpm)
 	}
 
 	// a new fan is added

@@ -87,19 +87,10 @@ func (c *FanGraphComponent) refresh() {
 	bufferSize := component.GetValueBufferSize()
 
 	if bufferSize > 0 {
-		rpmHistory := c.FanState.RpmValues
-		if len(rpmHistory) > bufferSize {
-			*c.rpmValues = append([]float64(nil), rpmHistory[len(rpmHistory)-bufferSize:]...)
-		} else {
-			*c.rpmValues = append([]float64(nil), rpmHistory...)
-		}
-
-		pwmHistory := c.FanState.PwmValues
-		if len(pwmHistory) > bufferSize {
-			*c.pwmValues = append([]float64(nil), pwmHistory[len(pwmHistory)-bufferSize:]...)
-		} else {
-			*c.pwmValues = append([]float64(nil), pwmHistory...)
-		}
+		// one column per bucket of graph.Zoom; RPM and PWM have the same times, so their buckets line up
+		zoom := graph.Zoom()
+		*c.rpmValues = c.FanState.Rpm.Buckets(zoom, bufferSize)
+		*c.pwmValues = c.FanState.Pwm.Buckets(zoom, bufferSize)
 	}
 
 	component.Refresh()

@@ -99,7 +99,7 @@ func (c *FanListItemComponent) ensureGraphVariant() {
 	}
 
 	if desiredVariant == fanGraphVariantCurve {
-		c.fanRpmCurveComponent = NewFanRpmCurveComponent(c.application, c.FanState.Fan)
+		c.fanRpmCurveComponent = NewFanRpmCurveComponent(c.application, c.FanState)
 		c.graphHostLayout.AddItem(c.fanRpmCurveComponent.GetLayout(), 0, 1, true)
 	} else {
 		c.fanGraphComponent = NewFanGraphComponent(c.application, c.FanState)
@@ -128,7 +128,7 @@ func (c *FanListItemComponent) refresh() {
 		c.fanGraphComponent.SetFan(c.FanState)
 	}
 	if c.fanRpmCurveComponent != nil {
-		c.fanRpmCurveComponent.SetFan(c.FanState.Fan)
+		c.fanRpmCurveComponent.SetFan(c.FanState)
 	}
 }
 

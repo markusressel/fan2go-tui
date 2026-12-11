@@ -25,32 +25,32 @@ type Timing struct {
 	// FallbackRetry is how long the data source polls after the daemon turned out to have no event stream, before it
 	// tries the stream again.
 	FallbackRetry time.Duration
-	// IntervalDebounce is how long a new interval has to stay unchanged before the stream is reconnected with it, so
-	// a held + or - key doesn't reconnect on every key repeat.
-	IntervalDebounce time.Duration
-	// MinIdleTimeout is the shortest time without an event after which the stream is considered dead and
-	// reconnected. The timeout is ten intervals, but at least this.
-	MinIdleTimeout time.Duration
+	// IdleTimeout is the time without an event after which the stream is considered dead and reconnected.
+	IdleTimeout time.Duration
+	// RedrawInterval is the shortest time between two calls of onUpdate for values events, so the UI redraws at most
+	// about 1 / RedrawInterval times per second however short the control cycle of the daemon is. Other events call
+	// onUpdate right away.
+	RedrawInterval time.Duration
 }
 
 // DefaultTiming are the delays used by the UI.
 var DefaultTiming = Timing{
-	InitialBackoff:   500 * time.Millisecond,
-	MaxBackoff:       5 * time.Second,
-	FallbackRetry:    5 * time.Minute,
-	IntervalDebounce: 300 * time.Millisecond,
-	MinIdleTimeout:   15 * time.Second,
+	InitialBackoff: 500 * time.Millisecond,
+	MaxBackoff:     5 * time.Second,
+	FallbackRetry:  5 * time.Minute,
+	IdleTimeout:    15 * time.Second,
+	RedrawInterval: 200 * time.Millisecond,
 }
 
-var (
-	// errReconnect ends the stream to connect again with a new interval
-	errReconnect = errors.New("reconnecting with a new interval")
-	// errIdle ends a stream that sent no event for too long
-	errIdle = errors.New("the event stream of the fan2go daemon sent no data")
-)
+// DefaultPollInterval is the poll interval if none is given.
+const DefaultPollInterval = 500 * time.Millisecond
+
+// errIdle ends a stream that sent no event for too long
+var errIdle = errors.New("the event stream of the fan2go daemon sent no data")
 
 // DataSource keeps the Store up to date with the data of the fan2go daemon. It uses the push API (the event stream)
-// and falls back to polling the REST API if the daemon has none (older daemons).
+// with the values of every control cycle and the history the daemon recorded before, and falls back to polling the
+// REST API if the daemon has none (older daemons).
 type DataSource struct {
 	stream   StreamClient
 	poller   *Poller
@@ -58,48 +58,40 @@ type DataSource struct {
 	onUpdate func(error)
 	timing   Timing
 
-	// now, sleep and afterFunc can be replaced in tests
-	now       func() time.Time
-	sleep     func(ctx context.Context, d time.Duration)
-	afterFunc func(d time.Duration, f func()) stopper
+	// pollInterval is the time between two polls of a daemon without the push API
+	pollInterval time.Duration
+
+	// now and sleep can be replaced in tests
+	now   func() time.Time
+	sleep func(ctx context.Context, d time.Duration)
 
 	mutex sync.Mutex
-	// interval is the minimum time between two values events, and the poll interval
-	interval time.Duration
-	// streamInterval is the interval of the current stream connection, 0 if there is none
-	streamInterval  time.Duration
-	cancelStream    context.CancelCauseFunc
-	debounceTimer   stopper
-	intervalChanged chan struct{}
 	// fallbackUntil is when to try the event stream again after the daemon had none
 	fallbackUntil time.Time
 	lastNotify    time.Time
 }
 
 // NewDataSource creates a data source that connects with stream, and polls with apiClient if the daemon has no event
-// stream. onUpdate is called after the store was updated (nil) and when the connection failed (the error). Values
-// events update the store on every event, but call onUpdate at most about once per interval.
-func NewDataSource(stream StreamClient, apiClient client.Fan2goApiClient, store *Store, interval time.Duration, onUpdate func(error)) *DataSource {
+// stream, every pollInterval. onUpdate is called after the store was updated (nil) and when the connection failed
+// (the error). Values events update the store on every event, but call onUpdate at most about once per
+// Timing.RedrawInterval.
+func NewDataSource(stream StreamClient, apiClient client.Fan2goApiClient, store *Store, pollInterval time.Duration, onUpdate func(error)) *DataSource {
 	if onUpdate == nil {
 		onUpdate = func(error) {}
 	}
-	return &DataSource{
-		stream:          stream,
-		poller:          NewPoller(apiClient, store, onUpdate),
-		store:           store,
-		onUpdate:        onUpdate,
-		timing:          DefaultTiming,
-		now:             time.Now,
-		sleep:           sleepContext,
-		afterFunc:       func(d time.Duration, f func()) stopper { return time.AfterFunc(d, f) },
-		interval:        interval,
-		intervalChanged: make(chan struct{}, 1),
+	if pollInterval <= 0 {
+		pollInterval = DefaultPollInterval
 	}
-}
-
-// stopper is the part of *time.Timer the data source uses.
-type stopper interface {
-	Stop() bool
+	return &DataSource{
+		stream:       stream,
+		poller:       NewPoller(apiClient, store, onUpdate),
+		store:        store,
+		onUpdate:     onUpdate,
+		timing:       DefaultTiming,
+		pollInterval: pollInterval,
+		now:          time.Now,
+		sleep:        sleepContext,
+	}
 }
 
 func sleepContext(ctx context.Context, d time.Duration) {
@@ -114,37 +106,6 @@ func sleepContext(ctx context.Context, d time.Duration) {
 // SetTiming replaces the delays, before Run.
 func (s *DataSource) SetTiming(timing Timing) {
 	s.timing = timing
-}
-
-// Interval returns the current interval.
-func (s *DataSource) Interval() time.Duration {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	return s.interval
-}
-
-// SetInterval changes the interval. The stream is reconnected with it once it stayed unchanged for
-// Timing.IntervalDebounce; polling uses it from the next poll on.
-func (s *DataSource) SetInterval(interval time.Duration) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	s.interval = interval
-	if s.debounceTimer != nil {
-		s.debounceTimer.Stop()
-	}
-	s.debounceTimer = s.afterFunc(s.timing.IntervalDebounce, s.applyInterval)
-}
-
-func (s *DataSource) applyInterval() {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if s.cancelStream != nil && s.streamInterval != s.interval {
-		s.cancelStream(errReconnect)
-	}
-	select {
-	case s.intervalChanged <- struct{}{}:
-	default:
-	}
 }
 
 // Polling returns whether the data source polls, as the daemon has no event stream.
@@ -171,8 +132,6 @@ func (s *DataSource) Run(ctx context.Context) {
 		switch {
 		case ctx.Err() != nil:
 			return
-		case errors.Is(err, errReconnect):
-			continue
 		case err == nil:
 			// not returned by apiv1.Client, but a stream that ended is an error
 			err = errors.New("the event stream ended")
@@ -192,83 +151,80 @@ func (s *DataSource) Run(ctx context.Context) {
 	}
 }
 
+// streamOptions are the options of every connection: the values of every control cycle (the graphs bucket them, see
+// Samples.Buckets), and the history of the daemon as far as the store keeps it.
+var streamOptions = apiv1.StreamOptions{Interval: 0, MaxHistory: Retention}
+
 // runStream connects to the event stream and applies its events until it ends.
 func (s *DataSource) runStream(ctx context.Context, backoff *time.Duration) error {
 	streamCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 
-	s.mutex.Lock()
-	interval := s.interval
-	s.streamInterval = interval
-	s.cancelStream = cancel
-	s.mutex.Unlock()
-	defer func() {
-		s.mutex.Lock()
-		s.streamInterval = 0
-		s.cancelStream = nil
-		s.mutex.Unlock()
-	}()
-
-	idleTimeout := max(10*interval, s.timing.MinIdleTimeout)
+	idleTimeout := s.timing.IdleTimeout
 	idleTimer := time.AfterFunc(idleTimeout, func() { cancel(errIdle) })
 	defer idleTimer.Stop()
 
-	err := s.stream.Stream(streamCtx, apiv1.StreamOptions{Interval: interval}, func(event apiv1.Event) error {
+	err := s.stream.Stream(streamCtx, streamOptions, func(event apiv1.Event) error {
 		idleTimer.Reset(idleTimeout)
-		s.applyEvent(event, interval, backoff)
+		s.applyEvent(event, backoff)
 		return nil
 	})
-	if cause := context.Cause(streamCtx); ctx.Err() == nil && (errors.Is(cause, errReconnect) || errors.Is(cause, errIdle)) {
+	if cause := context.Cause(streamCtx); ctx.Err() == nil && errors.Is(cause, errIdle) {
 		return cause
 	}
 	return err
 }
 
-func (s *DataSource) applyEvent(event apiv1.Event, interval time.Duration, backoff *time.Duration) {
+func (s *DataSource) applyEvent(event apiv1.Event, backoff *time.Duration) {
 	switch event.Type {
 	case apiv1.EventSnapshot:
 		if err := s.store.ApplySnapshot(event.Snapshot); err != nil {
 			logging.Warning("snapshot: %v", err)
 		}
 		*backoff = s.timing.InitialBackoff
-		s.notify(true, interval)
+		s.notify(true)
+	case apiv1.EventHistory:
+		if err := s.store.ApplyHistory(event.History); err != nil {
+			logging.Warning("history: %v", err)
+		}
+		s.notify(true)
 	case apiv1.EventValues:
 		s.store.ApplyValues(event.Values)
-		s.notify(false, interval)
+		s.notify(false)
 	case apiv1.EventFan:
 		if err := s.store.ApplyFan(event.Fan); err != nil {
 			logging.Warning("fan event: %v", err)
 		}
-		s.notify(true, interval)
+		s.notify(true)
 	case apiv1.EventWarnings:
 		s.store.SetWarnings(event.Warnings)
-		s.notify(true, interval)
+		s.notify(true)
 	default:
 		logging.Debug("ignoring event of unknown type %q", event.Type)
 	}
 }
 
-// notify calls onUpdate, for values events (force false) only if the last call is at least about one interval ago.
-func (s *DataSource) notify(force bool, interval time.Duration) {
+// notify calls onUpdate, for values events (force false) only if the last call is at least about one
+// Timing.RedrawInterval ago. The tolerance of a quarter keeps events that arrive exactly once per RedrawInterval
+// (with some jitter) from skipping every second redraw.
+func (s *DataSource) notify(force bool) {
 	now := s.now()
-	if !force && now.Sub(s.lastNotify) < interval*3/4 {
+	if !force && now.Sub(s.lastNotify) < s.timing.RedrawInterval*3/4 {
 		return
 	}
 	s.lastNotify = now
 	s.onUpdate(nil)
 }
 
-// poll polls the REST API every interval until the time to try the event stream again.
+// poll polls the REST API every poll interval until the time to try the event stream again.
 func (s *DataSource) poll(ctx context.Context) {
 	s.poller.FetchAndUpdate()
-	ticker := time.NewTicker(s.Interval())
+	ticker := time.NewTicker(s.pollInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-s.intervalChanged:
-			ticker.Reset(s.Interval())
 		case <-ticker.C:
 			if !s.Polling() {
 				return

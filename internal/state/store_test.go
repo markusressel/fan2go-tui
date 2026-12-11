@@ -3,6 +3,7 @@ package state
 import (
 	"fan2go-tui/internal/client"
 	"testing"
+	"time"
 
 	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
@@ -21,11 +22,11 @@ func TestStore_Fans(t *testing.T) {
 	}
 
 	fanState := store.GetFanState("fan-1")
-	if len(fanState.RpmValues) != 1 || fanState.RpmValues[0] != 1000 {
-		t.Fatalf("expected fan-1 RpmValues to have 1000")
+	if fanState.Rpm.Len() != 1 || fanState.Rpm.Values[0] != 1000 {
+		t.Fatalf("expected the RPM of fan-1 to have 1000")
 	}
-	if len(fanState.PwmValues) != 1 || fanState.PwmValues[0] != 100 {
-		t.Fatalf("expected fan-1 PwmValues to have 100")
+	if fanState.Pwm.Len() != 1 || fanState.Pwm.Values[0] != 100 {
+		t.Fatalf("expected the PWM of fan-1 to have 100")
 	}
 
 	// Update again
@@ -33,21 +34,8 @@ func TestStore_Fans(t *testing.T) {
 	store.UpdateFans(fanMap)
 
 	fanState = store.GetFanState("fan-1")
-	if len(fanState.RpmValues) != 2 || fanState.RpmValues[1] != 1500 {
-		t.Fatalf("expected fan-1 RpmValues to append 1500")
-	}
-
-	// Test max history truncation
-	store.maxHistory = 2
-	fanMap["fan-1"] = &client.Fan{Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: 2000, Pwm: 200}}
-	store.UpdateFans(fanMap)
-
-	fanState = store.GetFanState("fan-1")
-	if len(fanState.RpmValues) != 2 {
-		t.Fatalf("expected fan-1 RpmValues to be truncated to maxHistory 2")
-	}
-	if fanState.RpmValues[0] != 1500 || fanState.RpmValues[1] != 2000 {
-		t.Fatalf("expected truncated RpmValues to be 1500, 2000")
+	if fanState.Rpm.Len() != 2 || fanState.Rpm.Values[1] != 1500 {
+		t.Fatalf("expected the RPM of fan-1 to append 1500")
 	}
 
 	// Test removal
@@ -71,7 +59,7 @@ func TestStore_Curves(t *testing.T) {
 	}
 
 	curveState := store.GetCurveState("curve-1")
-	if len(curveState.Values) != 1 || curveState.Values[0] != 120 {
+	if curveState.History.Len() != 1 || curveState.History.Values[0] != 120 {
 		t.Fatalf("expected curve-1 Values to have 120")
 	}
 
@@ -95,7 +83,7 @@ func TestStore_Sensors(t *testing.T) {
 	}
 
 	sensorState := store.GetSensorState("sensor-1")
-	if len(sensorState.Values) != 1 || sensorState.Values[0] != 45.0 {
+	if sensorState.History.Len() != 1 || sensorState.History.Values[0] != 45.0 {
 		t.Fatalf("expected sensor-1 Values to have 45.0")
 	}
 
@@ -120,7 +108,8 @@ func TestStore_HasData(t *testing.T) {
 }
 
 // Regression: the UI read the value history of the states returned by the getters while the poller appended to it,
-// without the lock of the store (a data race, found by "go test -race"). The getters return copies now.
+// without the lock of the store (a data race, found by "go test -race"). The getters return copies of the states
+// now, and the store never changes the samples it handed out (see Samples).
 func TestStore_StatesAreCopies(t *testing.T) {
 	store := NewStore()
 	update := func(value int) {
@@ -140,17 +129,19 @@ func TestStore_StatesAreCopies(t *testing.T) {
 	}()
 	// read while the store is updated, like the UI does
 	for range 100 {
-		_ = append([]float64{}, fanState.RpmValues...)
-		_ = append([]float64{}, fanState.PwmValues...)
-		_ = append([]float64{}, curveState.Values...)
-		_ = append([]float64{}, sensorState.Values...)
+		_ = fanState.Rpm.Buckets(time.Millisecond, 10)
+		_ = fanState.Pwm.Buckets(time.Millisecond, 10)
+		_ = curveState.History.Buckets(time.Millisecond, 10)
+		_ = sensorState.History.Buckets(time.Millisecond, 10)
+		// a newer state shares the arrays of the samples with the store, read it as well
+		_ = store.GetFanState("fan").Rpm.Buckets(time.Millisecond, 10)
 	}
 	<-done
 
-	if len(fanState.RpmValues) != 1 || len(fanState.PwmValues) != 1 || len(curveState.Values) != 1 || len(sensorState.Values) != 1 {
+	if fanState.Rpm.Len() != 1 || fanState.Pwm.Len() != 1 || curveState.History.Len() != 1 || sensorState.History.Len() != 1 {
 		t.Errorf("expected the returned states to keep their values")
 	}
-	if fanState = store.GetFanState("fan"); len(fanState.RpmValues) != 99 || fanState.RpmValues[98] != 99 {
-		t.Errorf("expected the new state to have all values, got %v", fanState.RpmValues)
+	if fanState = store.GetFanState("fan"); fanState.Rpm.Len() != 99 || fanState.Rpm.Values[98] != 99 {
+		t.Errorf("expected the new state to have all values, got %v", fanState.Rpm.Values)
 	}
 }

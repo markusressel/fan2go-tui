@@ -28,18 +28,22 @@
 ### How fan2go-tui gets its data
 
 fan2go-tui connects to the event stream of the fan2go API (`GET /stream/`, the push API). The daemon sends everything
-once (a snapshot), then the current values of all fans, curves and sensors once per update interval, and changes of the
-fans and of the warnings as they happen. The info panels show the state of the controller of each fan and the current
-warnings about fans, curves and sensors.
+once (a snapshot), the values it recorded during the last 15 minutes (its history), then the current values of all
+fans, curves and sensors once per control cycle (`fanController.adjustmentTickRate`, 200ms by default), and changes of
+the fans and of the warnings as they happen. The info panels show the state of the controller of each fan and the
+current warnings about fans, curves and sensors.
 
+* The graphs keep the values of the last 15 minutes. Each column of a graph is the mean of the values in a time span,
+  shown in the header (`- 500ms/col +`): `+` zooms in (down to 200ms per column), `-` zooms out (up to 30s per column,
+  the whole 15 minutes in 30 columns). Zooming is instant and keeps all values. Times without values (e.g. while
+  fan2go-tui was not connected; the daemon records only while a client is connected) are gaps in the graphs.
 * The push API needs the fan2go release that includes it. With an older daemon (no `/stream/`), fan2go-tui falls back
-  to polling the REST API (`/fan`, `/curve`, `/sensor`) every update interval. It remembers that until it is restarted,
-  and tries the event stream again every 5 minutes. Controller states and warnings are only shown with the push API.
-* `+` and `-` change the update interval in steps of 100ms (at least 100ms). fan2go-tui reconnects to the stream with
-  the new interval once it stayed unchanged for 300ms. The daemon rounds it up to whole control cycles
-  (`fanController.adjustmentTickRate`, 200ms by default).
+  to polling the REST API (`/fan`, `/curve`, `/sensor`) every `ui.updateInterval` (500ms by default). It remembers that
+  until it is restarted, and tries the event stream again every 5 minutes. Controller states, warnings and the history
+  of the daemon are only shown with the push API.
 * When the connection is lost (e.g. the daemon restarts or reloads its config), fan2go-tui shows it in the header and
-  reconnects after 0.5s, doubling the delay up to 5s. The graphs keep their history across reconnects.
+  reconnects after 0.5s, doubling the delay up to 5s. The graphs keep their values across reconnects, and the history
+  of the daemon fills the time in between.
 
 ## Installation
 
