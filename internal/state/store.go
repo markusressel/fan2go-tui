@@ -28,6 +28,10 @@ type FanState struct {
 	Controller *apiv1.ControllerState
 	// Warnings are the current warnings about the fan.
 	Warnings []apiv1.WarningEntry
+
+	// reported is the fan as the last snapshot reported it while Fan shows the limits and the RPM curve of the
+	// previous generation instead (see holdStaticData), nil otherwise.
+	reported *client.Fan
 }
 
 // CurveState is a curve with the history of its value, see FanState.
@@ -138,6 +142,7 @@ func (s *Store) updateFans(fans map[string]*client.Fan, t time.Time) {
 			s.Fans[id] = fs
 		}
 		fs.Fan = fan
+		fs.reported = nil
 		s.appendFanSample(fs, t)
 	}
 
@@ -228,6 +233,10 @@ func (s *Store) ApplySnapshot(snapshot *apiv1.Snapshot) error {
 	t := sampleTime(snapshot.Time)
 	s.generation = snapshot.Generation
 	s.liveSince = t
+	previous := make(map[string]*client.Fan, len(s.Fans))
+	for id, fs := range s.Fans {
+		previous[id] = fs.Fan
+	}
 	s.updateFans(fans, t)
 	s.updateCurves(curves, t)
 	s.updateSensors(sensors, t)
@@ -236,12 +245,64 @@ func (s *Store) ApplySnapshot(snapshot *apiv1.Snapshot) error {
 		controller.State = client.NormalizeControllerState(controller.State)
 		s.controllers[id] = controller
 	}
+	for id, fs := range s.Fans {
+		s.holdStaticData(id, fs, previous[id])
+	}
 	// a daemon with the push API has the warnings API: no warnings is an empty list, not nil (no warnings API)
 	s.warnings = slices.Clone(snapshot.Warnings)
 	if s.warnings == nil {
 		s.warnings = []apiv1.WarningEntry{}
 	}
 	return errors.Join(errs...)
+}
+
+// controllerInitializing is the state of a controller that hasn't loaded the limits and the RPM curve of its fan yet.
+const controllerInitializing = "initializing"
+
+// holdStaticData keeps the limits and the RPM curve of the previous fan while the controller of the fan is
+// initializing: after a config reload, the daemon sends the snapshot of the new generation before its controllers have
+// loaded them, and sends them in fan events a few seconds later. Without this, the RPM curve of the fan would be
+// replaced by the fallback graph for that time. Only what the snapshot doesn't know (nil limits, no curve data) is
+// taken from the previous fan; a fan event with the data replaces it, and so does the snapshot's data once the
+// controller leaves the initializing state without a fan event.
+func (s *Store) holdStaticData(id string, fs *FanState, previous *client.Fan) {
+	if previous == nil || fs.Fan == nil || s.controllers[id].State != controllerInitializing {
+		return
+	}
+	fan := *fs.Fan
+	held := false
+	for _, limit := range []struct{ current, previous **int }{
+		{&fan.MinPwm, &previous.MinPwm},
+		{&fan.StartPwm, &previous.StartPwm},
+		{&fan.MaxPwm, &previous.MaxPwm},
+	} {
+		if *limit.current == nil && *limit.previous != nil {
+			*limit.current = *limit.previous
+			held = true
+		}
+	}
+	if len(fan.FanCurveData) == 0 && len(previous.FanCurveData) > 0 {
+		fan.FanCurveData = previous.FanCurveData
+		held = true
+	}
+	if held {
+		fs.reported = fs.Fan
+		fs.Fan = &fan
+	}
+}
+
+// releaseStaticData goes back to the limits and the RPM curve the snapshot reported for fans whose controller has
+// left the initializing state without a fan event (see holdStaticData), keeping their current values.
+func (s *Store) releaseStaticData() {
+	for id, fs := range s.Fans {
+		if fs.reported == nil || s.controllers[id].State == controllerInitializing {
+			continue
+		}
+		fan := *fs.reported
+		fan.FanValues = fs.Fan.FanValues
+		fs.Fan = &fan
+		fs.reported = nil
+	}
 }
 
 // ApplyHistory applies a history event of the push API, which follows the snapshot: it adds the recorded samples
@@ -374,6 +435,7 @@ func (s *Store) ApplyValues(values *apiv1.Values) {
 		controller.State = client.NormalizeControllerState(controller.State)
 		s.controllers[id] = controller
 	}
+	s.releaseStaticData()
 }
 
 // ApplyFan applies a fan event of the push API: it replaces the static data and the values of the fan, keeping its
@@ -388,7 +450,10 @@ func (s *Store) ApplyFan(update *apiv1.FanUpdate) error {
 		fs = &FanState{}
 		s.Fans[update.ID] = fs
 	}
+	previous := fs.Fan
 	fs.Fan = fan
+	fs.reported = nil
+	s.holdStaticData(update.ID, fs, previous)
 	return err
 }
 
@@ -401,6 +466,7 @@ func (s *Store) SetControllers(controllers map[string]apiv1.ControllerState) {
 	for id, controller := range controllers {
 		s.controllers[id] = controller
 	}
+	s.releaseStaticData()
 }
 
 // SetWarnings replaces all current warnings of the daemon, from a warnings event of the push API or /warnings of the
