@@ -25,9 +25,13 @@ type Simulator struct {
 	// warningsVersion changes whenever the warnings change
 	warningsVersion uint64
 	pidState        *pidController
-	cpuFanCal       map[int]float64
-	gpuFanCal       map[int]float64
-	rng             *rand.Rand
+	// history are the values of the ticks of the last historyRetention, oldest first, see History
+	history []historyEntry
+	// ticked is closed (and replaced) by every tick, see tickSignal
+	ticked    chan struct{}
+	cpuFanCal map[int]float64
+	gpuFanCal map[int]float64
+	rng       *rand.Rand
 }
 
 type pidController struct {
@@ -54,6 +58,7 @@ func NewSimulator() *Simulator {
 		sensors:  make(map[string]*client.Sensor),
 		pidState: &pidController{},
 		rng:      rand.New(rand.NewSource(time.Now().UnixNano())),
+		ticked:   make(chan struct{}),
 	}
 
 	s.initData()
@@ -419,6 +424,10 @@ func (s *Simulator) Tick(dt float64) {
 	} else {
 		s.fans["gpu-fan"].Rpm = interpolateRpm(s.fans["gpu-fan"].Pwm, s.gpuFanCal) + int((s.rng.Float64()-0.5)*20.0)
 	}
+
+	s.recordHistory()
+	close(s.ticked)
+	s.ticked = make(chan struct{})
 }
 
 func approach(current, target int, rate float64) int {
