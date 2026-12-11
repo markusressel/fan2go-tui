@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"math"
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
@@ -136,5 +137,48 @@ func TestDrawLineSeriesShortSegmentUsesBothBrailleColumns(t *testing.T) {
 	}
 	if rightBits&brailleLineBit[expectedSubY%4][0] == 0 {
 		t.Fatalf("expected second cell to use left braille column bit for row %d", expectedSubY%4)
+	}
+}
+
+// Regression: gaps (NaN) inside the data of a reversed graph shifted the newer values to the right and dropped the
+// newest ones, as the newest value was assumed at the index of the number of finite values. Empty time buckets are
+// gaps now, so the newest value (the last finite one) must be in the first column, and the gaps empty.
+func TestDrawLineSeriesKeepsGapsInReversedData(t *testing.T) {
+	screen := tcell.NewSimulationScreen("UTF-8")
+	if err := screen.Init(); err != nil {
+		t.Fatalf("init simulation screen: %v", err)
+	}
+	defer screen.Fini()
+	screen.SetSize(80, 24)
+
+	plot := NewOverlayPlot()
+	plot.SetRect(0, 0, 40, 10)
+	plotX, plotY, _, plotHeight := plot.GetPlotRect()
+
+	nan := math.NaN()
+	ctx := OverlayRenderContext{
+		YMin:            0,
+		YMax:            1,
+		Background:      tcell.ColorBlack,
+		SeriesData:      [][]float64{{0.5, nan, nan, 0.5, nan}}, // oldest first, NaN padding at the end
+		SeriesColors:    []tcell.Color{tcell.ColorGreen},
+		ValueBufferSize: 5,
+		Reversed:        true,
+	}
+	plot.drawLineSeries(screen, ctx)
+
+	drawn := ""
+	for column := range 5 {
+		mark := "."
+		for y := plotY; y < plotY+plotHeight; y++ {
+			if r, _, _, _ := screen.GetContent(plotX+column, y); r != ' ' {
+				mark = "x"
+			}
+		}
+		drawn += mark
+	}
+	// the newest value in column 0, the oldest in column 3
+	if drawn != "x..x." {
+		t.Errorf("expected the values in the columns 0 and 3, got %q", drawn)
 	}
 }
