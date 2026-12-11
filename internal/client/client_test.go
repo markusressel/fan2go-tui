@@ -10,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
 
 func TestJoinHostPort(t *testing.T) {
@@ -86,7 +89,7 @@ func TestGetFans(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetFans: %v", err)
 		}
-		if fan := (*fans)["cpu"]; fan == nil || fan.Rpm != 900 {
+		if fan := (*fans)["cpu"]; fan == nil || *fan.Rpm != 900 {
 			t.Errorf("unexpected fans: %v", *fans)
 		}
 	}
@@ -131,10 +134,10 @@ func TestApiClient_EndpointsAndErrors(t *testing.T) {
 		_, _ = w.Write([]byte(`{"value": 50, "config": {"id": "curve1"}}`))
 	})
 	mux.HandleFunc("/sensor", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"sensor1": {"name": "s1", "movingAvg": 45000, "config": {"id": "sensor1"}}}`))
+		_, _ = w.Write([]byte(`{"sensor1": {"label": "s1", "movingAvg": 45000, "stale": true, "configuration": {"id": "sensor1"}}}`))
 	})
 	mux.HandleFunc("/sensor/sensor1", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"name": "s1", "movingAvg": 45000, "config": {"id": "sensor1"}}`))
+		_, _ = w.Write([]byte(`{"label": "s1", "movingAvg": 45000, "configuration": {"id": "sensor1"}}`))
 	})
 	mux.HandleFunc("/error-500", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -153,7 +156,7 @@ func TestApiClient_EndpointsAndErrors(t *testing.T) {
 
 	// GetFan
 	fan, err := api.GetFan("cpu")
-	if err != nil || fan == nil || fan.Rpm != 1200 {
+	if err != nil || fan == nil || *fan.Rpm != 1200 {
 		t.Errorf("GetFan failed: %v, %v", fan, err)
 	}
 
@@ -172,12 +175,16 @@ func TestApiClient_EndpointsAndErrors(t *testing.T) {
 	// GetSensors
 	sensors, err := api.GetSensors()
 	if err != nil || sensors == nil || (*sensors)["sensor1"] == nil {
-		t.Errorf("GetSensors failed: %v, %v", sensors, err)
+		t.Fatalf("GetSensors failed: %v, %v", sensors, err)
+	}
+	// the REST form of a sensor ("configuration", "movingAvg") is converted
+	if s := (*sensors)["sensor1"]; s.Config.ID != "sensor1" || *s.Value != 45000 || !s.Stale {
+		t.Errorf("GetSensors: unexpected sensor %+v", *s)
 	}
 
 	// GetSensor
 	sensor, err := api.GetSensor("sensor1")
-	if err != nil || sensor == nil || sensor.Name != "s1" {
+	if err != nil || sensor == nil || sensor.Label != "s1" || *sensor.Value != 45000 {
 		t.Errorf("GetSensor failed: %v, %v", sensor, err)
 	}
 
@@ -195,6 +202,25 @@ func TestApiClient_EndpointsAndErrors(t *testing.T) {
 	}
 }
 
+func TestDoGetWithAnInvalidResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"cpu": `))
+	}))
+	defer server.Close()
+
+	var data map[string]*Fan
+	result, err := doGet(http.DefaultClient, server.URL, data)
+	if err == nil || result != nil {
+		t.Errorf("expected an error, got %v, %v", result, err)
+	}
+}
+
+func TestBaseUrl(t *testing.T) {
+	if actual, expected := BaseUrl("fe80::1%eth0", 9001), "http://[fe80::1%25eth0]:9001"; actual != expected {
+		t.Errorf("BaseUrl = %q, expected %q", actual, expected)
+	}
+}
+
 // newTestApiClient returns an API client for a test server with the given handler.
 func newTestApiClient(t *testing.T, handler http.Handler) Fan2goApiClient {
 	server := httptest.NewServer(handler)
@@ -205,62 +231,6 @@ func newTestApiClient(t *testing.T, handler http.Handler) Fan2goApiClient {
 	}
 	port, _ := strconv.Atoi(u.Port())
 	return NewApiClient(u.Hostname(), port)
-}
-
-// The warnings of fans, sensors and curves are decoded if the daemon sends them; older daemons do not.
-func TestApiClient_ItemWarnings(t *testing.T) {
-	const warnings = `"warnings": [{"code": "flatRpmCurve", "message": "RPM stays at ~750"}]`
-	mux := http.NewServeMux()
-	mux.HandleFunc("/fan", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{
-			"with": {"config": {"id": "with"}, ` + warnings + `},
-			"empty": {"config": {"id": "empty"}, "warnings": []},
-			"old": {"config": {"id": "old"}}
-		}`))
-	})
-	mux.HandleFunc("/sensor", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"with": {"config": {"id": "with"}, ` + warnings + `}, "old": {"config": {"id": "old"}}}`))
-	})
-	mux.HandleFunc("/curve", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"with": {"config": {"id": "with"}, ` + warnings + `}, "old": {"config": {"id": "old"}}}`))
-	})
-	api := newTestApiClient(t, mux)
-	expected := []Warning{{Code: "flatRpmCurve", Message: "RPM stays at ~750"}}
-
-	fans, err := api.GetFans()
-	if err != nil {
-		t.Fatalf("GetFans: %v", err)
-	}
-	if actual := (*fans)["with"].Warnings; !reflect.DeepEqual(actual, expected) {
-		t.Errorf("fan warnings = %v, expected %v", actual, expected)
-	}
-	for _, id := range []string{"empty", "old"} {
-		if actual := (*fans)[id].Warnings; len(actual) != 0 {
-			t.Errorf("fan %s: expected no warnings, got %v", id, actual)
-		}
-	}
-
-	sensors, err := api.GetSensors()
-	if err != nil {
-		t.Fatalf("GetSensors: %v", err)
-	}
-	if actual := (*sensors)["with"].Warnings; !reflect.DeepEqual(actual, expected) {
-		t.Errorf("sensor warnings = %v, expected %v", actual, expected)
-	}
-	if actual := (*sensors)["old"].Warnings; len(actual) != 0 {
-		t.Errorf("expected no sensor warnings, got %v", actual)
-	}
-
-	curves, err := api.GetCurves()
-	if err != nil {
-		t.Fatalf("GetCurves: %v", err)
-	}
-	if actual := (*curves)["with"].Warnings; !reflect.DeepEqual(actual, expected) {
-		t.Errorf("curve warnings = %v, expected %v", actual, expected)
-	}
-	if actual := (*curves)["old"].Warnings; len(actual) != 0 {
-		t.Errorf("expected no curve warnings, got %v", actual)
-	}
 }
 
 func TestApiClient_GetWarnings(t *testing.T) {
@@ -274,7 +244,7 @@ func TestApiClient_GetWarnings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetWarnings: %v", err)
 	}
-	expected := []WarningEntry{{Kind: "fan", ID: "cpu", Code: "flatRpmCurve", Message: "RPM stays at ~750"}}
+	expected := []apiv1.WarningEntry{{Kind: "fan", ID: "cpu", Code: "flatRpmCurve", Message: "RPM stays at ~750"}}
 	if !reflect.DeepEqual(*warnings, expected) {
 		t.Errorf("GetWarnings = %v, expected %v", *warnings, expected)
 	}
@@ -286,5 +256,39 @@ func TestApiClient_GetWarningsOfAnOlderDaemon(t *testing.T) {
 
 	if !errors.Is(err, ErrNotFound) || warnings != nil {
 		t.Errorf("expected ErrNotFound, got %v, %v", warnings, err)
+	}
+}
+
+func TestApiClient_GetControllers(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/controller", func(w http.ResponseWriter, r *http.Request) {
+		// "fanId" and snake_case states of a daemon before fan2go 1.0, "id" and camelCase of fan2go 1.0
+		_, _ = w.Write([]byte(`{"cpu": {"id": "cpu", "state": "running", "since": "2026-12-11T01:00:00Z", "error": ""},
+			"case": {"fanId": "case", "state": "stopped_pwm_write_failed", "since": "2026-12-11T01:00:00Z", "error": "stuck"},
+			"gpu": {"id": "gpu", "state": "waitingForSensors", "since": null, "error": ""}}`))
+	})
+
+	controllers, err := newTestApiClient(t, mux).GetControllers()
+
+	if err != nil {
+		t.Fatalf("GetControllers: %v", err)
+	}
+	since := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	expected := map[string]apiv1.ControllerState{
+		"cpu":  {State: "running", Since: &since},
+		"case": {State: "stoppedPwmWriteFailed", Since: &since, Error: "stuck"},
+		"gpu":  {State: "waitingForSensors"},
+	}
+	if !reflect.DeepEqual(*controllers, expected) {
+		t.Errorf("GetControllers = %v, expected %v", *controllers, expected)
+	}
+}
+
+// A daemon without the controller API answers /controller with 404.
+func TestApiClient_GetControllersOfAnOlderDaemon(t *testing.T) {
+	controllers, err := newTestApiClient(t, http.NotFoundHandler()).GetControllers()
+
+	if !errors.Is(err, ErrNotFound) || controllers != nil {
+		t.Errorf("expected ErrNotFound, got %v, %v", controllers, err)
 	}
 }

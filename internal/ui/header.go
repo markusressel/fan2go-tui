@@ -2,7 +2,7 @@ package ui
 
 import (
 	"fan2go-tui/cmd/global"
-	"fan2go-tui/internal/configuration"
+	"fan2go-tui/internal/ui/graph"
 	"fan2go-tui/internal/ui/shortcut_helper"
 	"fan2go-tui/internal/ui/status_message"
 	"fan2go-tui/internal/ui/theme"
@@ -244,9 +244,9 @@ func (applicationHeader *ApplicationHeaderComponent) SetPage(page Page) {
 }
 
 func (applicationHeader *ApplicationHeaderComponent) Refresh() {
-	millis := configuration.CurrentConfig.Ui.UpdateInterval.Milliseconds()
-	updateIntervalText := fmt.Sprintf("- %d ms +", millis)
-	applicationHeader.updateIntervalTextView.SetText(updateIntervalText)
+	// the time per column of the graphs, with the keys that change it: - zooms out (longer columns), + in
+	zoomText := fmt.Sprintf("- %s/col +", graph.FormatZoom(graph.Zoom()))
+	applicationHeader.updateIntervalTextView.SetText(zoomText)
 }
 
 func indexOf[T comparable](word T, data []T) int {

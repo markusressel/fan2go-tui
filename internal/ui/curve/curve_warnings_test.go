@@ -6,15 +6,17 @@ import (
 	"strings"
 	"testing"
 
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 	"github.com/rivo/tview"
 )
 
 // A curve with warnings has a marked title and shows the messages in its info panel, until the warnings are gone.
 func TestCurveListItemComponentShowsWarnings(t *testing.T) {
 	app := tview.NewApplication()
-	warnings := []client.Warning{{Code: "test", Message: "curve warning"}}
+	warnings := []apiv1.WarningEntry{{Kind: "curve", ID: "curve-1", Code: "test", Message: "curve warning"}}
 	c := NewCurveListItemComponent(app, &state.CurveState{
-		Curve: &client.Curve{Config: client.CurveConfig{ID: "curve-1"}, Warnings: warnings},
+		Curve:    &client.Curve{Config: client.CurveConfig{ID: "curve-1"}},
+		Warnings: warnings,
 	}, nil, nil)
 
 	if title := c.window.GetTitle(); title != " ⚠ curve-1 " {

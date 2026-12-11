@@ -16,10 +16,10 @@ func newCurrentSensorYAxisLabelOverlay(getSensor func() *client.Sensor) *graph.Y
 	return graph.NewYAxisValueLabelOverlay(
 		func() float64 {
 			sensor := getSensor()
-			if sensor == nil {
+			if sensor == nil || sensor.Value == nil {
 				return math.NaN()
 			}
-			return sensor.MovingAvg / 1000
+			return *sensor.Value / 1000
 		},
 		func(v float64) string {
 			return fmt.Sprintf("%.2f", v)

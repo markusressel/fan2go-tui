@@ -33,6 +33,10 @@ type GraphComponentConfig struct {
 	// XMax is the maximum value for the x-axis
 	XMax int
 
+	// TimeXAxis labels the x axis with the time before the newest column (TimeAxisPlotLabel) instead of the labels of
+	// the series. For the time series graphs, which show one bucket of Zoom per column, newest first.
+	TimeXAxis bool
+
 	// Overlays are rendered in declaration order, later overlays are drawn on top.
 	Overlays []GraphComponentOverlay
 
@@ -58,6 +62,12 @@ func NewGraphComponentConfig() *GraphComponentConfig {
 // WithReversedOrder sets the graph to be drawn from left to right instead of right to left
 func (c *GraphComponentConfig) WithReversedOrder() *GraphComponentConfig {
 	c.Reversed = true
+	return c
+}
+
+// WithTimeXAxis labels the x axis with the time before the newest column, see TimeXAxis.
+func (c *GraphComponentConfig) WithTimeXAxis() *GraphComponentConfig {
+	c.TimeXAxis = true
 	return c
 }
 

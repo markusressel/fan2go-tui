@@ -1,10 +1,10 @@
 package txwidgets
 
 import (
-	"fan2go-tui/internal/client"
 	"fan2go-tui/internal/ui/theme"
 	"strings"
 
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 	"github.com/rivo/tview"
 )
 
@@ -13,7 +13,7 @@ const WarningMarker = "⚠"
 
 // SetWindowWarnings sets the title of the window of the fan, sensor or curve with the given ID: with WarningMarker
 // in the warning color if it has warnings, the plain ID (like util.SetupWindow) otherwise.
-func SetWindowWarnings(window *tview.Box, id string, warnings []client.Warning) {
+func SetWindowWarnings(window *tview.Box, id string, warnings []apiv1.WarningEntry) {
 	if len(warnings) == 0 {
 		window.SetTitle(theme.CreateTitleText(id))
 		window.SetTitleColor(theme.Colors.Layout.Title)
@@ -23,11 +23,16 @@ func SetWindowWarnings(window *tview.Box, id string, warnings []client.Warning) 
 	window.SetTitleColor(theme.Colors.Warning.Title)
 }
 
-// WarningsText returns the warning messages, one paragraph per warning, each starting with WarningMarker.
-func WarningsText(warnings []client.Warning) string {
+// WarningsText returns the warning messages, one paragraph per warning, each starting with WarningMarker. A warning
+// without a message shows its code.
+func WarningsText(warnings []apiv1.WarningEntry) string {
 	paragraphs := make([]string, 0, len(warnings))
 	for _, warning := range warnings {
-		paragraphs = append(paragraphs, Span(theme.Colors.Warning.Text, "%s %s", WarningMarker, warning.Message))
+		message := warning.Message
+		if message == "" {
+			message = warning.Code
+		}
+		paragraphs = append(paragraphs, Span(theme.Colors.Warning.Text, "%s %s", WarningMarker, message))
 	}
 	return strings.Join(paragraphs, "\n")
 }
@@ -55,7 +60,7 @@ func (c *WarningsComponent) GetPrimitive() tview.Primitive {
 
 // SetWarnings shows the given warnings. The text is only replaced if it changed, so the scroll position is kept
 // across refreshes.
-func (c *WarningsComponent) SetWarnings(warnings []client.Warning) {
+func (c *WarningsComponent) SetWarnings(warnings []apiv1.WarningEntry) {
 	text := WarningsText(warnings)
 	if text == c.text {
 		return

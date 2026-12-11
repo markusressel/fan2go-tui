@@ -5,6 +5,7 @@ import (
 	"fan2go-tui/internal/ui/txwidgets"
 	"strings"
 
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 	"github.com/rivo/tview"
 )
 
@@ -12,6 +13,8 @@ type CurveInfoComponent struct {
 	application *tview.Application
 
 	Curve *client.Curve
+	// Warnings are shown above the config, see SetWarnings
+	Warnings []apiv1.WarningEntry
 
 	layout *tview.Flex
 
@@ -37,7 +40,7 @@ func NewCurveInfoComponent(application *tview.Application, curve *client.Curve, 
 func (c *CurveInfoComponent) createLayout() *tview.Flex {
 	layout := tview.NewFlex().SetDirection(tview.FlexRow)
 
-	// hidden until there are warnings, see refresh
+	// hidden until there are warnings, see showWarnings
 	c.warningsComponent = txwidgets.NewWarningsComponent()
 	layout.AddItem(c.warningsComponent.GetPrimitive(), 0, 0, false)
 
@@ -79,14 +82,19 @@ func (c *CurveInfoComponent) SetCurve(curve *client.Curve) {
 	c.refresh()
 }
 
+// SetWarnings sets the warnings about the curve, shown from the next SetCurve on.
+func (c *CurveInfoComponent) SetWarnings(warnings []apiv1.WarningEntry) {
+	c.Warnings = warnings
+}
+
 func (c *CurveInfoComponent) refresh() {
 	if c.Curve == nil {
-		c.setWarnings(nil)
+		c.showWarnings(nil)
 		c.configComponent.SetSections(nil)
 		return
 	}
 
-	c.setWarnings(c.Curve.Warnings)
+	c.showWarnings(c.Warnings)
 
 	config := c.Curve.Config
 	c.configComponent.SetSections(txwidgets.CurveConfigSections(config))
@@ -98,8 +106,8 @@ func (c *CurveInfoComponent) ScrollHorizontal(delta int) {
 	}
 }
 
-// setWarnings shows the warnings of the curve above its configuration, and hides them if there are none.
-func (c *CurveInfoComponent) setWarnings(warnings []client.Warning) {
+// showWarnings shows the warnings of the curve above its configuration, and hides them if there are none.
+func (c *CurveInfoComponent) showWarnings(warnings []apiv1.WarningEntry) {
 	c.warningsComponent.SetWarnings(warnings)
 	proportion := 0
 	if c.warningsComponent.HasWarnings() {

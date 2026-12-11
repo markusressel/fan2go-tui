@@ -145,13 +145,15 @@ func (p *OverlayPlot) drawLineSeries(screen tcell.Screen, ctx OverlayRenderConte
 			displaySlots = width
 		}
 
+		// availableCount is the length of the data without the NaN padding at its end: the newest value is the last
+		// finite one. NaNs before it are gaps (e.g. empty time buckets), drawn as such.
 		availableCount := 0
-		for sourceIdx := 0; sourceIdx < displaySlots; sourceIdx++ {
+		for sourceIdx := displaySlots - 1; sourceIdx >= 0; sourceIdx-- {
 			val := series[sourceIdx]
-			if math.IsNaN(val) || math.IsInf(val, 0) {
-				continue
+			if !math.IsNaN(val) && !math.IsInf(val, 0) {
+				availableCount = sourceIdx + 1
+				break
 			}
-			availableCount++
 		}
 
 		seriesColor := tcell.ColorWhite
@@ -434,15 +436,17 @@ func (p *OverlayPlot) drawBars(screen tcell.Screen, ctx OverlayRenderContext) {
 		prevSubX := 0
 		prevFilledSubRows := 0
 
+		// availableCount is the length of the data without the NaN padding at its end, see drawLineSeries.
 		availableCount := 0
-		for sourceIdx := 0; sourceIdx < ctx.ValueBufferSize; sourceIdx++ {
+		for sourceIdx := ctx.ValueBufferSize - 1; sourceIdx >= 0; sourceIdx-- {
 			xVal := bar.GetX(sourceIdx)
 			if math.IsNaN(xVal) || math.IsInf(xVal, 0) {
 				continue
 			}
 			yVal := bar.GetY(xVal)
-			if !math.IsNaN(yVal) && !math.IsInf(yVal, 0) && yVal > ctx.YMin {
-				availableCount++
+			if !math.IsNaN(yVal) && !math.IsInf(yVal, 0) {
+				availableCount = sourceIdx + 1
+				break
 			}
 		}
 

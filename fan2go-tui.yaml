@@ -1,5 +1,7 @@
 ui:
-  # (optional) Defines the default update interval on startup for fetching data from the fan2go daemon
+  # (optional) The time between two polls of a fan2go daemon without the push API (older releases). With the push API,
+  # the daemon sends the values of every control cycle, and the UI redraws at most 5 times per second. The graphs show
+  # the mean of the values per column; + and - change the time per column (the zoom, from 200ms to 30s).
   updateInterval: 500ms
   # (optional) Whether to restore the last session (page and selected fan, curve and sensor) when connecting to the
   # same fan2go daemon again. --fresh skips it for a single run.

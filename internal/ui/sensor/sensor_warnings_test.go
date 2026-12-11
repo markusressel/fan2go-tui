@@ -6,15 +6,17 @@ import (
 	"strings"
 	"testing"
 
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 	"github.com/rivo/tview"
 )
 
 // A sensor with warnings has a marked title and shows the messages in its info panel, until the warnings are gone.
 func TestSensorListItemComponentShowsWarnings(t *testing.T) {
 	app := tview.NewApplication()
-	warnings := []client.Warning{{Code: "test", Message: "sensor warning"}}
+	warnings := []apiv1.WarningEntry{{Kind: "sensor", ID: "sensor-1", Code: "test", Message: "sensor warning"}}
 	c := NewSensorListItemComponent(app, &state.SensorState{
-		Sensor: &client.Sensor{Config: client.SensorConfig{ID: "sensor-1"}, Warnings: warnings},
+		Sensor:   &client.Sensor{Config: client.SensorConfig{ID: "sensor-1"}},
+		Warnings: warnings,
 	})
 
 	if title := c.window.GetTitle(); title != " ⚠ sensor-1 " {

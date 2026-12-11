@@ -27,6 +27,30 @@
 > **Note:**
 > fan2go-tui depends on the API of the [fan2go](https://github.com/markusressel/fan2go) daemon.
 
+### How fan2go-tui gets its data
+
+fan2go-tui connects to the event stream of the fan2go API (`GET /stream/`, the push API). The daemon sends everything
+once (a snapshot), the values it recorded during the last 15 minutes (its history), then the current values of all
+fans, curves and sensors once per control cycle (`fanController.adjustmentTickRate`, 200ms by default), and changes of
+the fans and of the warnings as they happen. The info panels show the state of the controller of each fan.
+
+* The graphs keep the values of the last 15 minutes. Each column of a graph is the mean of the values in a time span,
+  shown in the header (`- 500ms/col +`): `+` zooms in (down to 200ms per column), `-` zooms out (up to 30s per column,
+  the whole 15 minutes in 30 columns). Zooming is instant and keeps all values. Times without values (e.g. while
+  fan2go-tui was not connected; the daemon records only while a client is connected) are gaps in the graphs.
+* Values a fan, sensor or curve doesn't have (e.g. the RPM of a fan without RPM sensor, the target PWM of a fan fan2go
+  doesn't control) are gaps in the graphs and `—` in the info panel, not 0. The marker and the trail on the RPM curve
+  of a fan use its target PWM value (before the `pwmMap`, like the curve), or its raw PWM value where the daemon has
+  no target (fan2go before 1.0, a fan fan2go doesn't control).
+* The push API needs the fan2go release that includes it. With an older daemon (no `/stream/`), fan2go-tui falls back
+  to polling the REST API (`/fan`, `/curve`, `/sensor`, `/warnings`, `/controller`) every `ui.updateInterval` (500ms
+  by default). It remembers that until it is restarted, and tries the event stream again every 5 minutes. Polling understands the REST
+  API of fan2go 0.16 and of 1.0. The history
+  of the daemon is only shown with the push API, controller states only with the push API or `/controller`.
+* When the connection is lost (e.g. the daemon restarts or reloads its config), fan2go-tui shows it in the header and
+  reconnects after 0.5s, doubling the delay up to 5s. The graphs keep their values across reconnects, and the history
+  of the daemon fills the time in between.
+
 ## Installation
 
 ### Arch Linux ![](https://img.shields.io/badge/Arch_Linux-1793D1?logo=arch-linux&logoColor=white)
@@ -79,7 +103,8 @@ To preview or test `fan2go-tui` without a running `fan2go` daemon on physical ha
 fan2go-tui demo
 ```
 
-This starts a mock server simulating realistic, dynamic sensor temperatures, curve evaluations, and fan responses. You can then connect to it by running `fan2go-tui` in another terminal, or launch both server and UI together:
+This starts a mock server simulating realistic, dynamic sensor temperatures, curve evaluations, and fan responses. It
+serves the REST routes (`/fan`, `/curve`, `/sensor`, `/warnings`, `/controller`) and the event stream (`/stream/`) of the fan2go API. You can then connect to it by running `fan2go-tui` in another terminal, or launch both server and UI together:
 
 ```shell
 fan2go-tui demo --ui
@@ -108,8 +133,8 @@ Then configure fan2go-tui by creating a YAML configuration file in **one** of th
 * `./fan2go-tui.yaml`
 
 ```shell
-sudo mkdir -P ~/.config/fan2go-tui
-sudo nano ~/.config/fan2go-tui/fan2go-tui.yaml
+mkdir -p ~/.config/fan2go-tui
+nano ~/.config/fan2go-tui/fan2go-tui.yaml
 ```
 
 ### Example

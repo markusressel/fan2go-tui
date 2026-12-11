@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 	"github.com/rivo/tview"
 )
 
@@ -90,8 +91,8 @@ func TestSensorsPage_ShortcutMap(t *testing.T) {
 func TestSensorListItemComponent_ScrollAndSetSensor(t *testing.T) {
 	app := tview.NewApplication()
 	sensor := &client.Sensor{
-		Name:      "CPU Temp",
-		MovingAvg: 45000,
+		Label:        "CPU Temp",
+		SensorValues: apiv1.SensorValues{Value: floatPtr(45000)},
 		Config: client.SensorConfig{
 			ID: "cpu-temp",
 			HwMon: &client.HwMonSensorConfig{
@@ -112,8 +113,8 @@ func TestSensorListItemComponent_ScrollAndSetSensor(t *testing.T) {
 
 	// Test SetSensor update
 	sensor2 := &client.Sensor{
-		Name:      "CPU Temp Updated",
-		MovingAvg: 50000,
+		Label:        "CPU Temp Updated",
+		SensorValues: apiv1.SensorValues{Value: floatPtr(50000)},
 		Config: client.SensorConfig{
 			ID: "cpu-temp",
 			HwMon: &client.HwMonSensorConfig{

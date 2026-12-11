@@ -46,6 +46,7 @@ func (c *SensorListItemComponent) createLayout() *tview.Flex {
 	f := c.SensorState.Sensor
 	sensorInfoComponent := NewSensorInfoComponent(c.application, f)
 	c.sensorInfoComponent = sensorInfoComponent
+	sensorInfoComponent.SetWarnings(c.SensorState.Warnings)
 	sensorInfoComponent.SetSensor(f)
 	layout := sensorInfoComponent.GetLayout()
 	sensorColumnLayout.AddItem(layout, 0, 1, true)
@@ -71,6 +72,7 @@ func (c *SensorListItemComponent) SetSensor(sensorState *state.SensorState) {
 
 func (c *SensorListItemComponent) refresh() {
 	c.refreshWindowTitle()
+	c.sensorInfoComponent.SetWarnings(c.SensorState.Warnings)
 	c.sensorInfoComponent.SetSensor(c.SensorState.Sensor)
 	c.sensorGraphComponent.SetSensor(c.SensorState)
 }
@@ -86,5 +88,5 @@ func (c *SensorListItemComponent) refreshWindowTitle() {
 	if c.window == nil || c.SensorState == nil || c.SensorState.Sensor == nil {
 		return
 	}
-	txwidgets.SetWindowWarnings(c.window.Box, c.SensorState.Sensor.Config.ID, c.SensorState.Sensor.Warnings)
+	txwidgets.SetWindowWarnings(c.window.Box, c.SensorState.Sensor.Config.ID, c.SensorState.Warnings)
 }

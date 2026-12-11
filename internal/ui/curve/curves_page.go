@@ -142,6 +142,10 @@ func (c *CurvesPage) Refresh() error {
 	// add new entries / update existing entries
 	for _, cId := range curveIds {
 		curveState := c.store.GetCurveState(cId)
+		if curveState == nil {
+			// removed by the data source since the list was read, e.g. by a snapshot after a config reload
+			continue
+		}
 		curveListItemComponent, ok := c.curveListItemComponents[cId]
 		if ok {
 			curveListItemComponent.SetCurve(curveState)

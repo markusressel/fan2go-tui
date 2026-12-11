@@ -113,6 +113,9 @@ func (c *GraphComponent) createLayout() *tview.Flex {
 	plotLayout.SetMarker(c.config.MarkerType)
 
 	plotLayout.SetDrawXAxisLabel(c.config.DrawXAxisLabel)
+	if c.config.TimeXAxis {
+		plotLayout.SetXAxisLabelFunc(TimeAxisPlotLabel)
+	}
 	plotLayout.SetDrawYAxisLabel(c.config.DrawYAxisLabel)
 	plotLayout.SetYAxisAutoScaleMin(c.config.YAxisAutoScaleMin)
 	plotLayout.SetYAxisAutoScaleMax(c.config.YAxisAutoScaleMax)
@@ -601,6 +604,10 @@ func contrastRatio(a, b float64) float64 {
 }
 
 func (c *GraphComponent) setXAxisLabelFunc(series GraphSeries) {
+	if c.config.TimeXAxis {
+		// the time labels don't depend on the series
+		return
+	}
 	c.plotLayout.SetXAxisLabelFunc(func(i int) string {
 		return series.GetXLabel(i)
 	})

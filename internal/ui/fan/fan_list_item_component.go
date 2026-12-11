@@ -35,10 +35,7 @@ const (
 )
 
 func hasFanCurveData(fan *client.Fan) bool {
-	if fan == nil || fan.FanCurveData == nil {
-		return false
-	}
-	return len(*fan.FanCurveData) > 0
+	return fan != nil && len(fan.FanCurveData) > 0
 }
 
 func NewFanListItemComponent(application *tview.Application, fanState *state.FanState, onOpenCurve func(curveID string)) *FanListItemComponent {
@@ -107,7 +104,7 @@ func (c *FanListItemComponent) ensureGraphVariant() {
 	}
 
 	if desiredVariant == fanGraphVariantCurve {
-		c.fanRpmCurveComponent = NewFanRpmCurveComponent(c.application, c.FanState.Fan)
+		c.fanRpmCurveComponent = NewFanRpmCurveComponent(c.application, c.FanState)
 		c.graphHostLayout.AddItem(c.fanRpmCurveComponent.GetLayout(), 0, 1, true)
 	} else {
 		c.fanGraphComponent = NewFanGraphComponent(c.application, c.FanState)
@@ -130,13 +127,14 @@ func (c *FanListItemComponent) SetFan(fanState *state.FanState) {
 func (c *FanListItemComponent) refresh() {
 	c.refreshWindowTitle()
 	if c.fanInfoComponent != nil {
+		c.fanInfoComponent.SetStatus(c.FanState.Controller, c.FanState.Warnings)
 		c.fanInfoComponent.SetFan(c.FanState.Fan)
 	}
 	if c.fanGraphComponent != nil {
 		c.fanGraphComponent.SetFan(c.FanState)
 	}
 	if c.fanRpmCurveComponent != nil {
-		c.fanRpmCurveComponent.SetFan(c.FanState.Fan)
+		c.fanRpmCurveComponent.SetFan(c.FanState)
 	}
 }
 
@@ -151,5 +149,5 @@ func (c *FanListItemComponent) refreshWindowTitle() {
 	if c.window == nil || c.FanState == nil || c.FanState.Fan == nil {
 		return
 	}
-	txwidgets.SetWindowWarnings(c.window.Box, c.FanState.Fan.Config.ID, c.FanState.Fan.Warnings)
+	txwidgets.SetWindowWarnings(c.window.Box, c.FanState.Fan.Config.ID, c.FanState.Warnings)
 }

@@ -31,6 +31,7 @@ func NewSensorGraphComponent(application *tview.Application, sensorState *state.
 
 	graphConfig := graph.NewGraphComponentConfig().
 		WithReversedOrder().
+		WithTimeXAxis().
 		WithPlotColors(
 			theme.Colors.Graph.Sensor,
 			theme.Colors.Graph.SensorMin,
@@ -96,12 +97,8 @@ func (c *SensorGraphComponent) refresh() {
 	bufferSize := component.GetValueBufferSize()
 
 	if bufferSize > 0 {
-		history := c.SensorState.Values
-		if len(history) > bufferSize {
-			*c.values = append([]float64(nil), history[len(history)-bufferSize:]...)
-		} else {
-			*c.values = append([]float64(nil), history...)
-		}
+		// one column per bucket of graph.Zoom
+		*c.values = c.SensorState.History.Buckets(graph.Zoom(), bufferSize)
 	}
 
 	component.Refresh()

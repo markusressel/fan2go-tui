@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fan2go-tui/internal/client"
 	"fmt"
 	"net"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
 
 type Server struct {
@@ -18,6 +21,8 @@ type Server struct {
 	port       int
 	simulator  *Simulator
 	tickPeriod time.Duration
+	// generation identifies the run of the server in the push API, see apiv1.Snapshot.Generation
+	generation string
 
 	listener   net.Listener
 	httpServer *http.Server
@@ -37,6 +42,7 @@ func NewServer(host string, port int, simulator *Simulator) *Server {
 		port:       port,
 		simulator:  simulator,
 		tickPeriod: 250 * time.Millisecond,
+		generation: newGeneration(),
 	}
 }
 
@@ -77,6 +83,8 @@ func (s *Server) createMux() http.Handler {
 	mux.HandleFunc("GET /sensor/{id}", s.handleSensor)
 
 	mux.HandleFunc("GET /warnings", s.handleWarnings)
+	mux.HandleFunc("GET /controller", s.handleControllers)
+	mux.HandleFunc("GET "+apiv1.StreamPath, s.handleStream)
 
 	mux.HandleFunc("GET /", s.handleIndex)
 
@@ -212,7 +220,11 @@ func (s *Server) handleCurve(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSensors(w http.ResponseWriter, r *http.Request) {
 	s.simulator.mutex.RLock()
 	defer s.simulator.mutex.RUnlock()
-	writeJSON(w, http.StatusOK, s.simulator.sensors)
+	sensors := make(map[string]*client.Sensor, len(s.simulator.sensors))
+	for id, sensor := range s.simulator.sensors {
+		sensors[id] = sensor
+	}
+	writeJSON(w, http.StatusOK, sensors)
 }
 
 func (s *Server) handleSensor(w http.ResponseWriter, r *http.Request) {
@@ -241,7 +253,27 @@ func (s *Server) handleSensor(w http.ResponseWriter, r *http.Request) {
 
 // handleWarnings returns the warnings of all fans, sensors and curves, like /warnings of fan2go.
 func (s *Server) handleWarnings(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.simulator.GetWarnings())
+	warnings, _ := s.simulator.Warnings()
+	if warnings == nil {
+		warnings = []apiv1.WarningEntry{}
+	}
+	writeJSON(w, http.StatusOK, warnings)
+}
+
+// restControllerState is an entry of /controller of fan2go: the state of the controller with the ID of its fan.
+type restControllerState struct {
+	ID string `json:"id"`
+	apiv1.ControllerState
+}
+
+// handleControllers returns the state of the controller of each fan, by the ID of the fan, like /controller of fan2go.
+func (s *Server) handleControllers(w http.ResponseWriter, r *http.Request) {
+	controllers := s.simulator.Controllers()
+	result := make(map[string]restControllerState, len(controllers))
+	for id, controller := range controllers {
+		result[id] = restControllerState{ID: id, ControllerState: controller}
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -261,6 +293,8 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 			"/sensor",
 			"/sensor/{id}",
 			"/warnings",
+			"/controller",
+			apiv1.StreamPath,
 		},
 	})
 }

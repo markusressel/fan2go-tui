@@ -2,9 +2,13 @@ package fan
 
 import (
 	"fan2go-tui/internal/demo"
+	"fan2go-tui/internal/state"
+	"fan2go-tui/internal/ui/graph"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -30,7 +34,7 @@ func screenContent(screen tcell.SimulationScreen) string {
 // because the points of the curve were only shown if a column of the plot matched them exactly, which changed
 // the scale of the y-axis, the width of its labels and so the columns of the plot.
 func TestFanRpmCurveComponent_LayoutIsStableAtAllWidths(t *testing.T) {
-	fan := demo.NewSimulator().GetFans()["gpu-fan"]
+	fan := &state.FanState{Fan: demo.NewSimulator().GetFans()["gpu-fan"]}
 
 	for width := 40; width <= 220; width++ {
 		screen := tcell.NewSimulationScreen("UTF-8")
@@ -76,4 +80,42 @@ func highestYAxisLabel(content string) int {
 		}
 	}
 	return highest
+}
+
+// The trail comes from the samples in the store (filled by the history of the daemon right after connecting), not
+// from the refreshes of the component: the (PWM, RPM) means of the last 200 buckets of 500ms, without gaps. The PWM
+// values are those on the axis of the RPM curve (target values, see client.Fan.CurvePwm).
+func TestFanRpmCurveComponent_TrailFromSamples(t *testing.T) {
+	start := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	var pwm, rpm state.Samples
+	// 150s of control cycles of 250ms, with a pause of a minute in the middle
+	for i := range 600 {
+		if i >= 200 && i < 440 {
+			continue
+		}
+		at := start.Add(time.Duration(i) * 250 * time.Millisecond)
+		pwm.Times = append(pwm.Times, at)
+		pwm.Values = append(pwm.Values, float64(i))
+		rpm.Times = append(rpm.Times, at)
+		rpm.Values = append(rpm.Values, float64(10*i))
+	}
+	fanState := &state.FanState{Fan: demo.NewSimulator().GetFans()["gpu-fan"], CurvePwm: pwm, Rpm: rpm}
+
+	component := NewFanRpmCurveComponent(tview.NewApplication(), fanState)
+	points := component.getHistory()
+	// the last 100s: 40s of cycles before the pause ends (80 buckets), the pause itself is left out
+	if len(points) != 80 {
+		t.Fatalf("expected 80 points, got %d: %v", len(points), points)
+	}
+	first, last := points[0], points[len(points)-1]
+	if fmt.Sprint(first) != fmt.Sprint(graph.XY{X: 440.5, Y: 4405}) || fmt.Sprint(last) != fmt.Sprint(graph.XY{X: 598.5, Y: 5985}) {
+		t.Errorf("unexpected trail from %v to %v", first, last)
+	}
+
+	// refreshes without new samples don't change the trail
+	component.SetFan(fanState)
+	component.SetFan(fanState)
+	if again := component.getHistory(); len(again) != len(points) {
+		t.Errorf("expected the same trail after refreshing, got %d points", len(again))
+	}
 }

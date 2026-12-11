@@ -12,35 +12,24 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
 
+// Fan is a fan as the UI shows it: apiv1.Fan with its config decoded. Its JSON form is the one of GET /fan/<id> of
+// the REST API (UnmarshalJSON also accepts the one of older daemons). Values the fan doesn't have are nil.
 type Fan struct {
-	Pwm int `json:"pwm"`
-	Rpm int `json:"rpm"`
-
-	FanCurveData *map[int]float64 `json:"fanCurveData,omitempty"`
-
+	Label  string    `json:"label"`
 	Config FanConfig `json:"config"`
 
-	Warnings []Warning `json:"warnings,omitempty"`
-}
+	// MinPwm, StartPwm and MaxPwm are the PWM limits (target values, before the pwmMap), nil while unknown.
+	MinPwm   *int `json:"minPwm"`
+	StartPwm *int `json:"startPwm"`
+	MaxPwm   *int `json:"maxPwm"`
+	// FanCurveData maps PWM values to the RPM measured at them, empty if the fan was not analyzed.
+	FanCurveData map[int]float64 `json:"fanCurveData"`
 
-// Warning is a problem the fan2go daemon detected about a fan, sensor or curve. Daemons before the warnings API do
-// not send any.
-type Warning struct {
-	// Code is a stable identifier of the kind of warning, e.g. "flatRpmCurve".
-	Code string `json:"code"`
-	// Message is the human-readable description of the warning.
-	Message string `json:"message"`
-}
-
-// WarningEntry is a warning of /warnings, together with the item it is about.
-type WarningEntry struct {
-	// Kind is the kind of the item: "fan", "sensor" or "curve".
-	Kind    string `json:"kind"`
-	ID      string `json:"id"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	apiv1.FanValues
 }
 
 type FanConfig struct {
@@ -194,11 +183,12 @@ type AcpiFanConfig struct {
 	GetRpm *AcpiFanCallConfig `json:"getRpm,omitempty"`
 }
 
+// Curve is a curve as the UI shows it: apiv1.Curve with its config decoded. Its JSON form is the one of
+// GET /curve/<id> of the REST API.
 type Curve struct {
 	Config CurveConfig `json:"config"`
-	Value  float64     `json:"value"`
 
-	Warnings []Warning `json:"warnings,omitempty"`
+	apiv1.CurveValues
 }
 
 type CurveConfig struct {
@@ -245,12 +235,14 @@ type FunctionCurveConfig struct {
 	Curves []string `json:"curves"`
 }
 
+// Sensor is a sensor as the UI shows it: apiv1.Sensor with its config decoded. Its value is in the raw unit of the
+// sensor (millidegrees Celsius for temperatures), nil before its first reading. Its JSON form is the one of
+// GET /sensor/<id> of the REST API (UnmarshalJSON also accepts the one of older daemons).
 type Sensor struct {
-	Name      string       `json:"name"`
-	Config    SensorConfig `json:"configuration"`
-	MovingAvg float64      `json:"movingAvg"`
+	Label  string       `json:"label,omitempty"`
+	Config SensorConfig `json:"config"`
 
-	Warnings []Warning `json:"warnings,omitempty"`
+	apiv1.SensorValues
 }
 
 type SensorConfig struct {
@@ -302,19 +294,6 @@ type AcpiSensorConfig struct {
 	Conversion AcpiSensorConversion `json:"conversion,omitempty"`
 }
 
-type HwMonFan struct {
-	Label        string  `json:"label"`
-	Index        int     `json:"index"`
-	RpmMovingAvg float64 `json:"rpmMovingAvg"`
-	//Config       configuration.FanConfig `json:"config"`
-	MinPwm       *int             `json:"minPwm"`
-	StartPwm     *int             `json:"startPwm"`
-	MaxPwm       *int             `json:"maxPwm"`
-	FanCurveData *map[int]float64 `json:"fanCurveData"`
-	Rpm          int              `json:"rpm"`
-	Pwm          int              `json:"pwm"`
-}
-
 type Fan2goApiClient interface {
 	GetFans() (*map[string]*Fan, error)
 	GetFan(label string) (*Fan, error)
@@ -327,8 +306,22 @@ type Fan2goApiClient interface {
 
 	// GetWarnings returns the current warnings of all fans, sensors and curves. ErrNotFound if the daemon has no
 	// warnings API (before fan2go added it).
-	GetWarnings() (*[]WarningEntry, error)
+	GetWarnings() (*[]apiv1.WarningEntry, error)
+
+	// GetControllers returns the state of the controller of each fan, by the ID of the fan. ErrNotFound if the daemon
+	// has no controller API (before fan2go added it).
+	GetControllers() (*map[string]apiv1.ControllerState, error)
 }
+
+const (
+	// RequestTimeout is the time a request of the REST API may take, including reading the response.
+	RequestTimeout = 5 * time.Second
+	// ConnectTimeout is the time connecting to the daemon may take.
+	ConnectTimeout = 5 * time.Second
+	// ResponseHeaderTimeout is the time the daemon may take to answer the request of the event stream. The stream
+	// itself has no overall timeout.
+	ResponseHeaderTimeout = 10 * time.Second
+)
 
 // ErrNotFound is returned for a 404 response: the API is not enabled, or (for a single item or a newer endpoint)
 // the daemon does not know it. The UI shows it with a capitalized hint, see util.ErrorMessage in internal/ui/util.
@@ -343,8 +336,23 @@ type Fan2goApiClientEcho struct {
 func NewApiClient(host string, port int) Fan2goApiClient {
 	return &Fan2goApiClientEcho{
 		hostPort:  joinHostPort(host, port),
-		webclient: createWebserver(),
+		webclient: createWebclient(),
 	}
+}
+
+// NewStreamClient creates a client of the push API (the event stream) of the fan2go daemon. Its HTTP client has no
+// overall timeout, as the stream doesn't end on its own, only timeouts for connecting and for the response header.
+func NewStreamClient(host string, port int) *apiv1.Client {
+	return &apiv1.Client{
+		BaseURL:    BaseUrl(host, port),
+		HTTPClient: &http.Client{Transport: newTransport()},
+	}
+}
+
+// BaseUrl returns the URL of the REST API of the fan2go daemon, e.g. "http://127.0.0.1:9001", see endpointUrl.
+func BaseUrl(host string, port int) string {
+	base := url.URL{Scheme: "http", Host: joinHostPort(host, port)}
+	return base.String()
 }
 
 // JoinHostPort joins the host and the port of the fan2go API, e.g. "127.0.0.1:9001". IPv6 addresses may be
@@ -367,82 +375,77 @@ func (client *Fan2goApiClientEcho) endpointUrl(segments ...string) string {
 	return endpoint.String()
 }
 
-func createWebserver() *http.Client {
-	return &http.Client{}
+func newTransport() *http.Transport {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{Timeout: ConnectTimeout, KeepAlive: 30 * time.Second}).DialContext
+	transport.ResponseHeaderTimeout = ResponseHeaderTimeout
+	return transport
+}
+
+func createWebclient() *http.Client {
+	return &http.Client{Transport: newTransport(), Timeout: RequestTimeout}
 }
 
 func (client *Fan2goApiClientEcho) GetFans() (*map[string]*Fan, error) {
-	url := client.endpointUrl("fan")
-
 	var data map[string]*Fan
-	return doGet(client.webclient, url, data)
+	return doGet(client.webclient, client.endpointUrl("fan"), data)
 }
 
 func (client *Fan2goApiClientEcho) GetFan(label string) (*Fan, error) {
-	url := client.endpointUrl("fan", label)
-
 	var data *Fan
-	result, err := doGet(client.webclient, url, data)
+	result, err := doGet(client.webclient, client.endpointUrl("fan", label), data)
 	if err != nil {
 		return nil, err
-	} else {
-		return *result, err
 	}
+	return *result, nil
 }
 
 func (client *Fan2goApiClientEcho) GetCurves() (*map[string]*Curve, error) {
-	url := client.endpointUrl("curve")
-
 	var data map[string]*Curve
-	result, err := doGet(client.webclient, url, data)
-	if err != nil {
-		return nil, err
-	} else {
-		return result, err
-	}
+	return doGet(client.webclient, client.endpointUrl("curve"), data)
 }
 
 func (client *Fan2goApiClientEcho) GetCurve(label string) (*Curve, error) {
-	url := client.endpointUrl("curve", label)
-
 	var data *Curve
-	result, err := doGet(client.webclient, url, data)
+	result, err := doGet(client.webclient, client.endpointUrl("curve", label), data)
 	if err != nil {
 		return nil, err
-	} else {
-		return *result, err
 	}
+	return *result, nil
 }
 
 func (client *Fan2goApiClientEcho) GetSensors() (*map[string]*Sensor, error) {
-	url := client.endpointUrl("sensor")
-
 	var data map[string]*Sensor
-	result, err := doGet(client.webclient, url, data)
-	if err != nil {
-		return nil, err
-	} else {
-		return result, err
-	}
+	return doGet(client.webclient, client.endpointUrl("sensor"), data)
 }
 
 func (client *Fan2goApiClientEcho) GetSensor(label string) (*Sensor, error) {
-	url := client.endpointUrl("sensor", label)
-
 	var data *Sensor
+	result, err := doGet(client.webclient, client.endpointUrl("sensor", label), data)
+	if err != nil {
+		return nil, err
+	}
+	return *result, nil
+}
+
+func (client *Fan2goApiClientEcho) GetWarnings() (*[]apiv1.WarningEntry, error) {
+	url := client.endpointUrl("warnings")
+
+	var data []apiv1.WarningEntry
+	return doGet(client.webclient, url, data)
+}
+
+func (client *Fan2goApiClientEcho) GetControllers() (*map[string]apiv1.ControllerState, error) {
+	url := client.endpointUrl("controller")
+
+	// the entries also have the ID of their fan ("id", "fanId" before fan2go 1.0), which is the key already
+	var data map[string]apiv1.ControllerState
 	result, err := doGet(client.webclient, url, data)
 	if err != nil {
 		return nil, err
-	} else {
-		return *result, err
 	}
-}
-
-func (client *Fan2goApiClientEcho) GetWarnings() (*[]WarningEntry, error) {
-	url := client.endpointUrl("warnings")
-
-	var data []WarningEntry
-	return doGet(client.webclient, url, data)
+	NormalizeControllerStates(*result)
+	return result, nil
 }
 
 func doGet[T any](client *http.Client, url string, data T) (*T, error) {
@@ -479,8 +482,9 @@ func doGet[T any](client *http.Client, url string, data T) (*T, error) {
 
 	// Use json.Decode for reading streams of JSON data
 	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		logging.Warning("%v", err)
+		logging.Warning("invalid response of %s: %v", url, err)
+		return nil, fmt.Errorf("invalid response of the fan2go API: %w", err)
 	}
 
-	return &data, err
+	return &data, nil
 }

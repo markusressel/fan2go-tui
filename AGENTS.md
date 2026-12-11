@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Notes for working on this repository: how it is structured, the rules that are easy to get wrong, and the conventions
-of the code. fan2go-tui is a terminal UI (tview/tcell) for the REST API of the [fan2go](https://github.com/markusressel/fan2go)
+of the code. fan2go-tui is a terminal UI (tview/tcell) for the API of the [fan2go](https://github.com/markusressel/fan2go)
 daemon: it shows the fans, curves and sensors of the daemon, with graphs of their recent values.
 
 ## Build and test
@@ -26,19 +26,30 @@ daemon: it shows the fans, curves and sensors of the daemon, with graphs of thei
 - `internal/configuration/`: the user-written configuration (viper; `fan2go-tui.yaml` in `.`, `~`, `~/.config`,
   `~/.config/fan2go-tui`, `/etc/fan2go-tui`), in `configuration.CurrentConfig`. The documented example is
   `fan2go-tui.yaml` in the repository root; keep it in sync with new options.
-- `internal/client/`: the API client (`Fan2goApiClient`: `GetFans`, `GetCurves`, `GetSensors`, ...) and the types of
-  the API. They mirror the JSON of the fan2go daemon, so field names and shapes follow fan2go, not this project.
-- `internal/state/`: the data of the daemon. `Poller.FetchAndUpdate` fetches fans, curves and sensors in parallel and
-  appends their values to the history of `Store` (`FanState`, `CurveState`, `SensorState`, at most 1000 values).
+- `internal/client/`: the REST API client (`Fan2goApiClient`: `GetFans`, `GetCurves`, `GetSensors`, ...),
+  `NewStreamClient` for the push API, and the types the UI uses. The client of the push API and its wire types come
+  from fan2go itself (`github.com/markusressel/fan2go/pkg/api/v1`, `apiv1`). `Fan`, `Curve` and `Sensor` embed the
+  `apiv1` values and hold the config decoded into the config structs, which mirror the config of fan2go (field names
+  and shapes follow fan2go, not this project). `model.go` converts from `apiv1` and from the REST form of a sensor
+  (`RestSensor`: `configuration`, `movingAvg`).
+- `internal/state/`: the data of the daemon. `DataSource` keeps the `Store` up to date from the event stream
+  (`GET /stream/`: snapshot, history, values, fan and warnings events; the values of every control cycle), reconnects
+  with a backoff, and falls back to `Poller` (polls fans, curves, sensors, `/warnings` and `/controller` in parallel,
+  every `ui.updateInterval`) if the daemon has no stream. `Store` keeps the values of the last 15 minutes (`Retention`)
+  as `Samples` (times and values) per series (`FanState.Rpm`/`Pwm`, `CurveState.History`, `SensorState.History`), merges
+  the history of the daemon in front of them, and keeps the controller states (from either path, none for an old daemon
+  without `/controller`) and the warnings (one list of `apiv1.WarningEntry` from either path, nil for a daemon without
+  the warnings API; the states get the warnings of their item). `Samples.Buckets` computes the columns of the graphs
+  (the mean per time bucket of the zoom).
 - `internal/uistate/`: what the application remembers between runs (`$XDG_STATE_HOME/fan2go-tui/state.json`): the
   page and the selections per daemon address, toggles. Namespaced JSON values, saving is debounced, several instances
   share the file (see the package comment). `uistate.Current` is nil in tests unless set, then nothing is saved.
 - `internal/demo/`: the simulated daemon. `Simulator` models sensors, curves (linear, PID, function, ...) and fans
-  (`Tick`), `Server` serves them with the same JSON as fan2go. When the client types change, update the simulator
-  so the demo shows the new data.
+  (`Tick`), `Server` serves them with the same JSON as fan2go: the REST routes and the event stream (`stream.go`).
+  When the client types change, update the simulator so the demo shows the new data.
 - `internal/ui/`: the UI.
-  - `root.go`: `CreateUi` creates the application, the poller loop (`UpdateTicker`, the refresh interval, `+`/`-`),
-    the connecting dialog, global keys (`ctrl+q`, `?`/`F1`, `⭾`/`shift+⭾`).
+  - `root.go`: `CreateUi` creates the application, starts the `DataSource`, the connecting dialog, global keys
+    (`ctrl+q`, `?`/`F1`, `⭾`/`shift+⭾`, `+`/`-` zoom the graphs, see `graph.Zoom`).
   - `main_page.go`: `MainPage`, the header, the pages (`FansPage`, `CurvesPage`, `SensorsPage`; keys `1`-`3`) and the
     shortcut map. `session.go` remembers the page and selections in `uistate`.
   - One package per page: `fan/`, `curve/`, `sensor/`. Each has a page (`*_page.go`, a `util.ListComponent` of list
@@ -47,10 +58,14 @@ daemon: it shows the fans, curves and sensors of the daemon, with graphs of thei
   - `graph/`: the graph widget. `GraphComponent` draws `GraphLine`/`GraphBar` series on an `OverlayPlot` (extends
     `tvxwidgets.Plot`), with overlays (`HLine`, `VLine`, `Marker`, `Trail`, `Heatmap`, axis labels, legend) that
     implement `GraphComponentOverlay`. `graph_test/` is a page for trying graphs by hand (disabled in `main_page.go`).
+    `time_zoom.go`: the zoom of the time series graphs (time per column, `ZoomLevels`), global, UI thread only.
+    `time_axis.go`: the x axis labels of the time series graphs (`WithTimeXAxis`: the time before the newest column,
+    e.g. `-1m30s`, at steps that depend on the zoom).
   - `util/`: `ListComponent[T]` (the scrollable lists of the pages, with `ListSelection`/`SelectionMemory` to keep
     and restore the selection), `RowSelectionTable[T]`, `ScrollbarComponent`, windows (`SetupWindow`), colors.
   - `txwidgets/`: `ConfigInfoComponent` (the info panes) and `config_sections.go` (how the configuration of a fan,
-    curve or sensor is shown), `Span`/`ColorTag` for colored text.
+    curve or sensor is shown), `status_section.go` (the controller state of a fan), `warnings.go` (the warning
+    marker in titles and the messages above the configuration), `Span`/`ColorTag` for colored text.
   - `shortcut_helper/`: shortcut entries, key names, the shortcut bar at the bottom (hidden with `?`).
   - `dialog/`, `status_message/`, `header.go`: the connecting dialog, status messages in the header.
   - `theme/`: all colors (`theme.Colors`), types in `common.go`, values in `dark.go`.
@@ -59,16 +74,18 @@ daemon: it shows the fans, curves and sensors of the daemon, with graphs of thei
 
 tview is not thread safe, and every update redraws the whole screen. Most UI bugs break one of these rules:
 
-- **The poller runs in the background.** `root.go` calls `poller.FetchAndUpdate()` on every tick of `UpdateTicker`
-  in a goroutine, until the context given to `CreateUi` is done (cancel it when the application stopped). Its
-  callback switches to the UI thread with `queueUpdateDraw` (`QueueUpdateDraw` that stops waiting when the context is
+- **The data source runs in the background.** `root.go` runs `DataSource.Run` in a goroutine until the context given
+  to `CreateUi` is done (cancel it when the application stopped). Its callback (after a snapshot or another event,
+  at most about 5 times per second for values, and on connection errors) switches to the UI thread with `queueUpdateDraw` (`QueueUpdateDraw` that stops waiting when the context is
   done: a stopped application runs no updates) and calls `MainPage.Refresh`, which refreshes only the shown page; the
   page reads the `Store`.
 - **Widgets only on the UI thread:** in input/mouse handlers, draw functions, or `QueueUpdateDraw`. Never call
   `QueueUpdateDraw` (or `QueueUpdate`) from the UI thread itself: it blocks forever. Do not block the UI thread with
-  network calls; fetch in the background like the poller.
-- **`state.Store` is shared** between the poller and the UI: read it only with its getters. They hold the lock and
-  return copies (`GetFanState`, ...), as the poller keeps appending to the value histories.
+  network calls; fetch in the background like the data source.
+- **`state.Store` is shared** between the data source and the UI: read it only with its getters. They hold the lock
+  and return copies of the states (`GetFanState`, ...). The `Fan`, `Curve` and `Sensor` in the store are never
+  changed, an update replaces them. The `Samples` share their arrays with the store, which only appends beyond their
+  length or replaces the slices: never append to or change them.
 - **Sizes are read while drawing.** `util.SetupReactiveResize` checks the size of a box in its draw function and
   queues the update from a goroutine; do not poll widget sizes from other goroutines.
 - **Keep the selection across refreshes.** Pages rebuild their list items from the store on every tick; the

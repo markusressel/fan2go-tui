@@ -46,6 +46,7 @@ func (c *CurveListItemComponent) createLayout(onOpenSensor func(sensorID string)
 	f := c.CurveState.Curve
 	curveInfoComponent := NewCurveInfoComponent(c.application, f, onOpenSensor, onOpenCurve)
 	c.curveInfoComponent = curveInfoComponent
+	curveInfoComponent.SetWarnings(c.CurveState.Warnings)
 	curveInfoComponent.SetCurve(f)
 	layout := curveInfoComponent.GetLayout()
 	curveColumnLayout.AddItem(layout, 0, 1, true)
@@ -71,6 +72,7 @@ func (c *CurveListItemComponent) SetCurve(curveState *state.CurveState) {
 
 func (c *CurveListItemComponent) refresh() {
 	c.refreshWindowTitle()
+	c.curveInfoComponent.SetWarnings(c.CurveState.Warnings)
 	c.curveInfoComponent.SetCurve(c.CurveState.Curve)
 	c.curveGraphComponent.SetCurve(c.CurveState)
 }
@@ -86,5 +88,5 @@ func (c *CurveListItemComponent) refreshWindowTitle() {
 	if c.window == nil || c.CurveState == nil || c.CurveState.Curve == nil {
 		return
 	}
-	txwidgets.SetWindowWarnings(c.window.Box, c.CurveState.Curve.Config.ID, c.CurveState.Curve.Warnings)
+	txwidgets.SetWindowWarnings(c.window.Box, c.CurveState.Curve.Config.ID, c.CurveState.Warnings)
 }

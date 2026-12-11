@@ -6,15 +6,17 @@ import (
 	"strings"
 	"testing"
 
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 	"github.com/rivo/tview"
 )
 
 // A fan with warnings has a marked title and shows the messages in its info panel, until the warnings are gone.
 func TestFanListItemComponentShowsWarnings(t *testing.T) {
 	app := tview.NewApplication()
-	warnings := []client.Warning{{Code: "flatRpmCurve", Message: "RPM stays at ~750 across the whole PWM range"}}
+	warnings := []apiv1.WarningEntry{{Kind: "fan", ID: "fan-1", Code: "flatRpmCurve", Message: "RPM stays at ~750 across the whole PWM range"}}
 	c := NewFanListItemComponent(app, &state.FanState{
-		Fan: &client.Fan{Config: client.FanConfig{ID: "fan-1"}, Warnings: warnings},
+		Fan:      &client.Fan{Config: client.FanConfig{ID: "fan-1"}},
+		Warnings: warnings,
 	}, nil)
 
 	if title := c.window.GetTitle(); title != " ⚠ fan-1 " {

@@ -85,7 +85,7 @@ func TestServer_IntegrationWithApiClient(t *testing.T) {
 		t.Fatalf("unexpected cpu-temp: %v", cpuTemp)
 	}
 
-	// 7. GetWarnings: the example warnings of a fan and a sensor, also in the fan and the sensor
+	// 7. GetWarnings: the example warnings of a fan and a sensor
 	warnings, err := apiClient.GetWarnings()
 	if err != nil {
 		t.Fatalf("GetWarnings failed: %v", err)
@@ -95,11 +95,15 @@ func TestServer_IntegrationWithApiClient(t *testing.T) {
 		(*warnings)[1].Kind != "sensor" || (*warnings)[1].ID != "nvme-temp" {
 		t.Fatalf("unexpected warnings: %v", warnings)
 	}
-	if fanWarnings := (*fans)["case-exhaust"].Warnings; len(fanWarnings) != 1 || fanWarnings[0].Code != "flatRpmCurve" {
-		t.Fatalf("unexpected warnings of case-exhaust: %v", fanWarnings)
+
+	// 7b. GetControllers: the controllers of all fans run
+	controllers, err := apiClient.GetControllers()
+	if err != nil {
+		t.Fatalf("GetControllers failed: %v", err)
 	}
-	if sensorWarnings := (*sensors)["nvme-temp"].Warnings; len(sensorWarnings) != 1 {
-		t.Fatalf("unexpected warnings of nvme-temp: %v", sensorWarnings)
+	if controllers == nil || len(*controllers) != 4 || (*controllers)["cpu-fan"].State != "running" ||
+		(*controllers)["cpu-fan"].Since.IsZero() {
+		t.Fatalf("unexpected controllers: %v", controllers)
 	}
 
 	// 8. Nonexistent items
@@ -129,7 +133,7 @@ func TestServer_IntegrationWithApiClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetFan after ticks failed: %v", err)
 	}
-	if updatedCpuFan.Pwm < 0 || updatedCpuFan.Pwm > 255 {
+	if *updatedCpuFan.Pwm < 0 || *updatedCpuFan.Pwm > 255 {
 		t.Fatalf("updated PWM out of range: %d", updatedCpuFan.Pwm)
 	}
 }

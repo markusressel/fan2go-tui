@@ -30,6 +30,7 @@ func NewCurveGraphComponent(application *tview.Application, curveState *state.Cu
 
 	graphConfig := graph.NewGraphComponentConfig().
 		WithReversedOrder().
+		WithTimeXAxis().
 		WithPlotColors(
 			theme.Colors.Graph.Curve,
 			theme.Colors.Graph.CurveMin,
@@ -84,12 +85,8 @@ func (c *CurveGraphComponent) refresh() {
 	bufferSize := component.GetValueBufferSize()
 
 	if bufferSize > 0 {
-		history := c.CurveState.Values
-		if len(history) > bufferSize {
-			*c.values = append([]float64(nil), history[len(history)-bufferSize:]...)
-		} else {
-			*c.values = append([]float64(nil), history...)
-		}
+		// one column per bucket of graph.Zoom
+		*c.values = c.CurveState.History.Buckets(graph.Zoom(), bufferSize)
 	}
 
 	component.Refresh()

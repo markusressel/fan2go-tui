@@ -6,12 +6,12 @@ import (
 	"fan2go-tui/internal/configuration"
 	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/ui/dialog"
+	"fan2go-tui/internal/ui/graph"
 	"fan2go-tui/internal/ui/shortcut_helper"
 	"fan2go-tui/internal/ui/status_message"
 	"fan2go-tui/internal/ui/util"
 	"fan2go-tui/internal/uistate"
 	"fmt"
-	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -22,15 +22,9 @@ const (
 	ConnectingDialog util.Page = "connecting"
 )
 
-var (
-	UpdateTicker *time.Ticker
-
-	UpdateIntervalStepSize = 100 * time.Millisecond
-)
-
 // CreateUi creates the application, restoring the last session with the configured fan2go daemon (see
-// configuration.UiConfig.RestoreSession), and remembering the session in uistate.Current. The fan2go daemon is polled
-// until ctx is done; cancel it when the application stopped.
+// configuration.UiConfig.RestoreSession), and remembering the session in uistate.Current. The data of the fan2go
+// daemon is received (see state.DataSource) until ctx is done; cancel it when the application stopped.
 func CreateUi(ctx context.Context, fullscreen bool) *tview.Application {
 	application, _ := createUi(ctx, fullscreen)
 	return application
@@ -39,8 +33,6 @@ func CreateUi(ctx context.Context, fullscreen bool) *tview.Application {
 // createUi creates the application, see CreateUi, and returns its main page as well (for tests).
 func createUi(ctx context.Context, fullscreen bool) (*tview.Application, *MainPage) {
 	shortcut_helper.InitShortcutVisibility()
-	UpdateTicker = time.NewTicker(configuration.CurrentConfig.Ui.UpdateInterval)
-
 	application := tview.NewApplication()
 	application.EnableMouse(true)
 
@@ -64,7 +56,7 @@ func createUi(ctx context.Context, fullscreen bool) (*tview.Application, *MainPa
 
 	var pagesLayout *tview.Pages
 
-	poller := state.NewPoller(apiClient, store, func(err error) {
+	onUpdate := func(err error) {
 		queueUpdateDraw(ctx, application, func() {
 			if err != nil {
 				if !hasReceivedData && !store.HasData() {
@@ -86,7 +78,9 @@ func createUi(ctx context.Context, fullscreen bool) (*tview.Application, *MainPa
 			}
 			mainPage.Refresh()
 		})
-	})
+	}
+	source := state.NewDataSource(client.NewStreamClient(host, port), apiClient, store,
+		configuration.CurrentConfig.Ui.UpdateInterval, onUpdate)
 
 	pagesLayout = tview.NewPages().
 		AddPage(string(Main), mainPage.layout, true, true).
@@ -119,10 +113,10 @@ func createUi(ctx context.Context, fullscreen bool) (*tview.Application, *MainPa
 			mainPage.header.UpdateShortcutHint()
 			return nil
 		} else if event.Rune() == '+' {
-			slowDownUpdateInterval(mainPage)
+			changeZoom(mainPage, graph.ZoomIn)
 			return nil
 		} else if event.Rune() == '-' {
-			speedUpUpdateInterval(mainPage)
+			changeZoom(mainPage, graph.ZoomOut)
 			return nil
 		} else if event.Modifiers() == tcell.ModNone && event.Key() == tcell.KeyBacktab {
 			mainPage.PreviousPage()
@@ -156,21 +150,7 @@ func createUi(ctx context.Context, fullscreen bool) (*tview.Application, *MainPa
 		})
 	}()
 
-	// the ticker of this UI, UpdateTicker is replaced by the next call (in tests)
-	ticker := UpdateTicker
-	go func() {
-		defer ticker.Stop()
-		// Initial fetch
-		poller.FetchAndUpdate()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				poller.FetchAndUpdate()
-			}
-		}
-	}()
+	go source.Run(ctx)
 
 	return application.SetRoot(pagesLayout, fullscreen), mainPage
 }
@@ -193,20 +173,14 @@ func queueUpdateDraw(ctx context.Context, application *tview.Application, f func
 	}
 }
 
-func speedUpUpdateInterval(mainPage *MainPage) {
-	if configuration.CurrentConfig.Ui.UpdateInterval <= UpdateIntervalStepSize {
-		configuration.CurrentConfig.Ui.UpdateInterval = UpdateIntervalStepSize
-	} else {
-		configuration.CurrentConfig.Ui.UpdateInterval -= UpdateIntervalStepSize
+// changeZoom changes the zoom of the time series graphs with zoom (graph.ZoomIn or graph.ZoomOut) and redraws them
+// right away: the graphs are computed from the samples in the store, so no data has to be fetched.
+func changeZoom(mainPage *MainPage, zoom func() bool) {
+	if !zoom() {
+		return
 	}
-	UpdateTicker.Reset(configuration.CurrentConfig.Ui.UpdateInterval)
 	mainPage.UpdateHeader()
-}
-
-func slowDownUpdateInterval(mainPage *MainPage) {
-	configuration.CurrentConfig.Ui.UpdateInterval += UpdateIntervalStepSize
-	UpdateTicker.Reset(configuration.CurrentConfig.Ui.UpdateInterval)
-	mainPage.UpdateHeader()
+	mainPage.Refresh()
 }
 
 // newerStateVersionMessage is the warning shown if the remembered state was saved by a newer version of the

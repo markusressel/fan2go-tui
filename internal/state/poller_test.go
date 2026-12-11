@@ -3,7 +3,11 @@ package state
 import (
 	"errors"
 	"fan2go-tui/internal/client"
+	"reflect"
 	"testing"
+	"time"
+
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
 
 type mockApiClient struct {
@@ -12,12 +16,16 @@ type mockApiClient struct {
 	sensorsErr error
 	// warningsErr is returned by GetWarnings, e.g. client.ErrNotFound for a daemon without the warnings API
 	warningsErr error
+	// controllersErr is returned by GetControllers, e.g. client.ErrNotFound for a daemon without the controller API
+	controllersErr error
 
 	fans    map[string]*client.Fan
 	curves  map[string]*client.Curve
 	sensors map[string]*client.Sensor
 	// warnings is nil for a daemon that answers /warnings with null
-	warnings []client.WarningEntry
+	warnings []apiv1.WarningEntry
+	// controllers are the states of the controllers by the ID of their fan
+	controllers map[string]apiv1.ControllerState
 }
 
 func (m *mockApiClient) GetFans() (*map[string]*client.Fan, error) {
@@ -74,24 +82,31 @@ func (m *mockApiClient) GetSensor(label string) (*client.Sensor, error) {
 	return s, nil
 }
 
-func (m *mockApiClient) GetWarnings() (*[]client.WarningEntry, error) {
+func (m *mockApiClient) GetWarnings() (*[]apiv1.WarningEntry, error) {
 	if m.warningsErr != nil {
 		return nil, m.warningsErr
 	}
 	return &m.warnings, nil
 }
 
+func (m *mockApiClient) GetControllers() (*map[string]apiv1.ControllerState, error) {
+	if m.controllersErr != nil {
+		return nil, m.controllersErr
+	}
+	return &m.controllers, nil
+}
+
 func TestPoller_FetchAndUpdate(t *testing.T) {
 	store := NewStore()
 	mockClient := &mockApiClient{
 		fans: map[string]*client.Fan{
-			"fan-1": {Config: client.FanConfig{ID: "fan-1"}, Rpm: 1200},
+			"fan-1": {Config: client.FanConfig{ID: "fan-1"}, FanValues: apiv1.FanValues{Rpm: intPtr(1200)}},
 		},
 		curves: map[string]*client.Curve{
-			"curve-1": {Config: client.CurveConfig{ID: "curve-1"}, Value: 100},
+			"curve-1": {Config: client.CurveConfig{ID: "curve-1"}, CurveValues: apiv1.CurveValues{Value: floatPtr(100)}},
 		},
 		sensors: map[string]*client.Sensor{
-			"sensor-1": {Config: client.SensorConfig{ID: "sensor-1"}, MovingAvg: 40000},
+			"sensor-1": {Config: client.SensorConfig{ID: "sensor-1"}, SensorValues: apiv1.SensorValues{Value: floatPtr(40000)}},
 		},
 	}
 
@@ -113,18 +128,18 @@ func TestPoller_FetchAndUpdate(t *testing.T) {
 	}
 
 	fans := store.GetFans()
-	if len(fans) != 1 || fans["fan-1"].Rpm != 1200 {
+	if len(fans) != 1 || *fans["fan-1"].Rpm != 1200 {
 		t.Fatalf("expected fan-1 with RPM 1200")
 	}
 
 	curves := store.GetCurves()
-	if len(curves) != 1 || curves["curve-1"].Value != 100 {
+	if len(curves) != 1 || *curves["curve-1"].Value != 100 {
 		t.Fatalf("expected curve-1 with Value 100")
 	}
 
 	sensors := store.GetSensors()
-	if len(sensors) != 1 || sensors["sensor-1"].MovingAvg != 40000 {
-		t.Fatalf("expected sensor-1 with MovingAvg 40000")
+	if len(sensors) != 1 || *sensors["sensor-1"].Value != 40000 {
+		t.Fatalf("expected sensor-1 with value 40000")
 	}
 }
 
@@ -162,7 +177,7 @@ func TestPoller_FetchAndUpdate_Warnings(t *testing.T) {
 	}{
 		{
 			name: "warnings",
-			client: &mockApiClient{warnings: []client.WarningEntry{
+			client: &mockApiClient{warnings: []apiv1.WarningEntry{
 				{Kind: "fan", ID: "fan-1", Code: "flatRpmCurve", Message: "flat"},
 				{Kind: "sensor", ID: "sensor-1", Code: "test", Message: "test"},
 			}},
@@ -171,7 +186,7 @@ func TestPoller_FetchAndUpdate_Warnings(t *testing.T) {
 		},
 		{
 			name:              "no warnings",
-			client:            &mockApiClient{warnings: []client.WarningEntry{}},
+			client:            &mockApiClient{warnings: []apiv1.WarningEntry{}},
 			expectedSupported: true,
 		},
 		{
@@ -205,7 +220,7 @@ func TestPoller_FetchAndUpdate_Warnings(t *testing.T) {
 // the last warnings.
 func TestPoller_FetchAndUpdate_WarningsError(t *testing.T) {
 	store := NewStore()
-	store.UpdateWarnings([]client.WarningEntry{{Kind: "fan", ID: "fan-1", Code: "flatRpmCurve", Message: "flat"}})
+	store.SetWarnings([]apiv1.WarningEntry{{Kind: "fan", ID: "fan-1", Code: "flatRpmCurve", Message: "flat"}})
 	mockClient := &mockApiClient{warningsErr: errors.New("connection reset")}
 
 	var passedErr error
@@ -216,5 +231,84 @@ func TestPoller_FetchAndUpdate_WarningsError(t *testing.T) {
 	}
 	if count, supported := store.GetWarningCount(); count != 1 || !supported {
 		t.Fatalf("expected the last warning, got %d (supported: %v)", count, supported)
+	}
+}
+
+func TestPoller_FetchAndUpdate_Controllers(t *testing.T) {
+	since := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	fans := map[string]*client.Fan{
+		"fan-1": {Config: client.FanConfig{ID: "fan-1"}},
+		"fan-2": {Config: client.FanConfig{ID: "fan-2"}},
+	}
+	for _, test := range []struct {
+		name     string
+		client   *mockApiClient
+		expected map[string]*apiv1.ControllerState
+	}{
+		{
+			name: "controllers",
+			client: &mockApiClient{fans: fans, controllers: map[string]apiv1.ControllerState{
+				"fan-1": {State: "running", Since: &since},
+				"fan-2": {State: "failed", Since: &since, Error: "pwm not writable"},
+			}},
+			expected: map[string]*apiv1.ControllerState{
+				"fan-1": {State: "running", Since: &since},
+				"fan-2": {State: "failed", Since: &since, Error: "pwm not writable"},
+			},
+		},
+		{
+			name:     "daemon without the controller API",
+			client:   &mockApiClient{fans: fans, controllersErr: client.ErrNotFound},
+			expected: map[string]*apiv1.ControllerState{"fan-1": nil, "fan-2": nil},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := NewStore()
+			var passedErr error
+			NewPoller(test.client, store, func(err error) { passedErr = err }).FetchAndUpdate()
+
+			if passedErr != nil {
+				t.Fatalf("expected no error, got: %v", passedErr)
+			}
+			for id, expected := range test.expected {
+				fan := store.GetFanState(id)
+				if fan == nil {
+					t.Fatalf("expected the fan %s", id)
+				}
+				if !reflect.DeepEqual(fan.Controller, expected) {
+					t.Errorf("expected the controller state %+v of %s, got %+v", expected, id, fan.Controller)
+				}
+			}
+		})
+	}
+}
+
+// A daemon updated to one without the controller API (404) shows no controller states anymore. Other errors of
+// /controller are not reported and keep the last states, like those of /warnings.
+func TestPoller_FetchAndUpdate_ControllersError(t *testing.T) {
+	fans := map[string]*client.Fan{"fan-1": {Config: client.FanConfig{ID: "fan-1"}}}
+	for _, test := range []struct {
+		name     string
+		err      error
+		expected *apiv1.ControllerState
+	}{
+		{name: "connection reset", err: errors.New("connection reset"), expected: &apiv1.ControllerState{State: "running"}},
+		{name: "not found", err: client.ErrNotFound},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := NewStore()
+			store.SetControllers(map[string]apiv1.ControllerState{"fan-1": {State: "running"}})
+			mockClient := &mockApiClient{fans: fans, controllersErr: test.err}
+
+			var passedErr error
+			NewPoller(mockClient, store, func(err error) { passedErr = err }).FetchAndUpdate()
+
+			if passedErr != nil {
+				t.Fatalf("expected no error, got: %v", passedErr)
+			}
+			if fan := store.GetFanState("fan-1"); !reflect.DeepEqual(fan.Controller, test.expected) {
+				t.Errorf("expected the controller state %+v, got %+v", test.expected, fan.Controller)
+			}
+		})
 	}
 }

@@ -2,35 +2,46 @@ package fan
 
 import (
 	"fan2go-tui/internal/client"
+	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/ui/graph"
 	"fan2go-tui/internal/ui/theme"
 	"math"
+	"time"
 
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
 )
 
 const (
-	fanRpmCurveMinX             = 0.0
-	fanRpmCurveMaxX             = 255.0
+	fanRpmCurveMinX = 0.0
+	fanRpmCurveMaxX = 255.0
+	// fanRpmCurveTrailHistorySize is the number of points of the trail of recent (PWM, RPM) pairs, each the mean of
+	// fanRpmCurveTrailStep of samples: the trail shows the last 100 seconds, like it did when it collected one point
+	// per update at the former default update interval of 500ms.
 	fanRpmCurveTrailHistorySize = 200
+	fanRpmCurveTrailStep        = 500 * time.Millisecond
 )
 
 type FanRpmCurveComponent struct {
 	application *tview.Application
 
-	Fan     *client.Fan
-	history []graph.XY
+	Fan *client.Fan
+	// FanState holds the samples the trail is computed from; nil without them.
+	FanState *state.FanState
 
 	layout              *tview.Flex
 	graphComponent      *graph.GraphComponent
 	seriesValueProvider *graph.DiscreteIntSeriesValueProvider
 }
 
-func NewFanRpmCurveComponent(application *tview.Application, fan *client.Fan) *FanRpmCurveComponent {
+func NewFanRpmCurveComponent(application *tview.Application, fanState *state.FanState) *FanRpmCurveComponent {
+	var fan *client.Fan
+	if fanState != nil {
+		fan = fanState.Fan
+	}
 	fanCurveData := map[int]float64{}
 	if fan != nil && fan.FanCurveData != nil {
-		fanCurveData = *fan.FanCurveData
+		fanCurveData = fan.FanCurveData
 	}
 
 	seriesValueProvider := graph.NewDiscreteIntSeriesValueProvider(fanCurveData)
@@ -39,7 +50,7 @@ func NewFanRpmCurveComponent(application *tview.Application, fan *client.Fan) *F
 	c := &FanRpmCurveComponent{
 		application:         application,
 		Fan:                 fan,
-		history:             make([]graph.XY, 0, fanRpmCurveTrailHistorySize),
+		FanState:            fanState,
 		seriesValueProvider: seriesValueProvider,
 	}
 
@@ -59,7 +70,7 @@ func NewFanRpmCurveComponent(application *tview.Application, fan *client.Fan) *F
 					if fan == nil {
 						return math.NaN()
 					}
-					return float64(fan.Pwm)
+					return intOrNaN(fan.CurvePwm())
 				},
 			).WithColor(theme.Colors.Graph.CurrentPwmLine),
 			graph.Marker(
@@ -68,7 +79,7 @@ func NewFanRpmCurveComponent(application *tview.Application, fan *client.Fan) *F
 					if fan == nil {
 						return graph.XY{X: math.NaN(), Y: math.NaN()}
 					}
-					return graph.XY{X: float64(fan.Pwm), Y: float64(fan.Rpm)}
+					return graph.XY{X: intOrNaN(fan.CurvePwm()), Y: intOrNaN(fan.Rpm)}
 				},
 			).WithColor(theme.Colors.Graph.CurrentRpmMarker),
 			graph.Trail(c.getHistory).
@@ -105,20 +116,29 @@ func (c *FanRpmCurveComponent) getFan() *client.Fan {
 	return c.Fan
 }
 
+// getHistory returns the trail, oldest first: the (PWM, RPM) pairs of the last fanRpmCurveTrailHistorySize buckets
+// of fanRpmCurveTrailStep, from the samples in the store. So the trail doesn't depend on how often the UI refreshes,
+// and it is complete right after connecting to a daemon that sends its history.
 func (c *FanRpmCurveComponent) getHistory() []graph.XY {
-	if c == nil || len(c.history) == 0 {
+	if c == nil || c.FanState == nil {
 		return nil
 	}
-	historyCopy := make([]graph.XY, len(c.history))
-	copy(historyCopy, c.history)
-	return historyCopy
+	return trailPoints(c.FanState.CurvePwm, c.FanState.Rpm, fanRpmCurveTrailStep, fanRpmCurveTrailHistorySize)
 }
 
-func (c *FanRpmCurveComponent) appendHistory(pwm, rpm float64) {
-	c.history = append(c.history, graph.XY{X: pwm, Y: rpm})
-	if len(c.history) > fanRpmCurveTrailHistorySize {
-		c.history = c.history[len(c.history)-fanRpmCurveTrailHistorySize:]
+// trailPoints returns the (PWM, RPM) pairs of the last n buckets of step, oldest first, without gaps. PWM and RPM of a
+// fan have the same times, so their buckets line up.
+func trailPoints(pwm, rpm state.Samples, step time.Duration, n int) []graph.XY {
+	pwmBuckets := pwm.Buckets(step, n)
+	rpmBuckets := rpm.Buckets(step, n)
+	points := make([]graph.XY, 0, n)
+	for i := range pwmBuckets {
+		if math.IsNaN(pwmBuckets[i]) || math.IsNaN(rpmBuckets[i]) {
+			continue
+		}
+		points = append(points, graph.XY{X: pwmBuckets[i], Y: rpmBuckets[i]})
 	}
+	return points
 }
 
 func (c *FanRpmCurveComponent) refresh() {
@@ -131,7 +151,6 @@ func (c *FanRpmCurveComponent) refresh() {
 	if c.graphComponent == nil {
 		return
 	}
-	c.appendHistory(float64(fan.Pwm), float64(fan.Rpm))
 
 	c.graphComponent.Refresh()
 }
@@ -143,7 +162,7 @@ func (c *FanRpmCurveComponent) syncCurveData() {
 
 	curveData := map[int]float64{}
 	if c.Fan != nil && c.Fan.FanCurveData != nil {
-		curveData = *c.Fan.FanCurveData
+		curveData = c.Fan.FanCurveData
 	}
 
 	c.seriesValueProvider.SetValues(curveData)
@@ -153,11 +172,15 @@ func (c *FanRpmCurveComponent) GetLayout() *tview.Flex {
 	return c.layout
 }
 
-func (c *FanRpmCurveComponent) SetFan(fan *client.Fan) {
+func (c *FanRpmCurveComponent) SetFan(fanState *state.FanState) {
 	if c == nil {
 		return
 	}
-	c.Fan = fan
+	c.FanState = fanState
+	c.Fan = nil
+	if fanState != nil {
+		c.Fan = fanState.Fan
+	}
 	c.refresh()
 }
 
