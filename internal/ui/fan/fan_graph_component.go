@@ -33,6 +33,7 @@ func NewFanGraphComponent(application *tview.Application, fanState *state.FanSta
 
 	graphConfig := graph.NewGraphComponentConfig().
 		WithReversedOrder().
+		WithTimeXAxis().
 		WithPlotColors(theme.Colors.Graph.Rpm, theme.Colors.Graph.Pwm).
 		WithYAxisAutoScaleMin(false).
 		WithYAxisAutoScaleMax(true).

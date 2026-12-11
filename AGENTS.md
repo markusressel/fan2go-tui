@@ -58,6 +58,8 @@ daemon: it shows the fans, curves and sensors of the daemon, with graphs of thei
     `tvxwidgets.Plot`), with overlays (`HLine`, `VLine`, `Marker`, `Trail`, `Heatmap`, axis labels, legend) that
     implement `GraphComponentOverlay`. `graph_test/` is a page for trying graphs by hand (disabled in `main_page.go`).
     `time_zoom.go`: the zoom of the time series graphs (time per column, `ZoomLevels`), global, UI thread only.
+    `time_axis.go`: the x axis labels of the time series graphs (`WithTimeXAxis`: the time before the newest column,
+    e.g. `-1m30s`, at steps that depend on the zoom).
   - `util/`: `ListComponent[T]` (the scrollable lists of the pages, with `ListSelection`/`SelectionMemory` to keep
     and restore the selection), `RowSelectionTable[T]`, `ScrollbarComponent`, windows (`SetupWindow`), colors.
   - `txwidgets/`: `ConfigInfoComponent` (the info panes) and `config_sections.go` (how the configuration of a fan,

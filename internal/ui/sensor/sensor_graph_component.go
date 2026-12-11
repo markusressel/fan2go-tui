@@ -31,6 +31,7 @@ func NewSensorGraphComponent(application *tview.Application, sensorState *state.
 
 	graphConfig := graph.NewGraphComponentConfig().
 		WithReversedOrder().
+		WithTimeXAxis().
 		WithPlotColors(
 			theme.Colors.Graph.Sensor,
 			theme.Colors.Graph.SensorMin,

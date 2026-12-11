@@ -30,6 +30,7 @@ func NewCurveGraphComponent(application *tview.Application, curveState *state.Cu
 
 	graphConfig := graph.NewGraphComponentConfig().
 		WithReversedOrder().
+		WithTimeXAxis().
 		WithPlotColors(
 			theme.Colors.Graph.Curve,
 			theme.Colors.Graph.CurveMin,
