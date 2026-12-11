@@ -1,6 +1,7 @@
 package fan
 
 import (
+	"fan2go-tui/internal/client"
 	"fan2go-tui/internal/demo"
 	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/testutil"
@@ -70,4 +71,26 @@ func TestFansPage_SelectionPreservedAcrossDrawAndRefresh(t *testing.T) {
 			t.Errorf("expected %s selected after Refresh, got %s", secondID, refreshID)
 		}
 	})
+}
+
+// Regression: Refresh reads the list of fans and then the state of each one, while the data source keeps changing the
+// store. A fan removed in between (here: one whose ID isn't its key, which GetFanState never finds) has no state, and
+// creating its list item dereferenced nil.
+func TestFansPage_RefreshSkipsFanWithoutState(t *testing.T) {
+	store := state.NewStore()
+	store.UpdateFans(map[string]*client.Fan{
+		"a": {Config: client.FanConfig{ID: "a"}},
+		"b": {Config: client.FanConfig{ID: "other"}},
+	})
+
+	fansPage := NewFansPage(tview.NewApplication(), store, nil)
+	if err := fansPage.Refresh(); err != nil {
+		t.Fatalf("Refresh: %v", err)
+	}
+	if _, ok := fansPage.fanListItemComponents["other"]; ok {
+		t.Errorf("expected no list item for a fan without state")
+	}
+	if _, ok := fansPage.fanListItemComponents["a"]; !ok {
+		t.Errorf("expected a list item for fan a")
+	}
 }

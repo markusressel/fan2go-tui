@@ -139,6 +139,10 @@ func (c *FansPage) Refresh() error {
 	// add new entries / update existing entries
 	for _, fId := range fanIds {
 		fanState := c.store.GetFanState(fId)
+		if fanState == nil {
+			// removed by the data source since the list was read, e.g. by a snapshot after a config reload
+			continue
+		}
 		fanListItemComponent, ok := c.fanListItemComponents[fId]
 		if ok {
 			fanListItemComponent.SetFan(fanState)

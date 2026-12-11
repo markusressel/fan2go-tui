@@ -137,6 +137,10 @@ func (c *SensorsPage) Refresh() error {
 	// add new entries / update existing entries
 	for _, sId := range sensorIds {
 		sensorState := c.store.GetSensorState(sId)
+		if sensorState == nil {
+			// removed by the data source since the list was read, e.g. by a snapshot after a config reload
+			continue
+		}
 		sensorListItemComponent, ok := c.sensorListItemComponents[sId]
 		if ok {
 			sensorListItemComponent.SetSensor(sensorState)
