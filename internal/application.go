@@ -60,35 +60,44 @@ func RunApplication() {
 		}
 	}
 	{
+		// stops receiving the data of the fan2go daemon when the UI stopped
+		uiCtx, stopUi := context.WithCancel(ctx)
+		defer stopUi()
+		application := ui.CreateUi(uiCtx, true)
 		g.Add(func() error {
 			pterm.Info.Printfln("Launching UI...")
 			logging.Info("Launching UI...")
-			// stops polling the fan2go daemon when the UI stopped
-			uiCtx, stopUi := context.WithCancel(ctx)
 			defer stopUi()
-			return ui.CreateUi(uiCtx, true).Run()
+			return application.Run()
 		}, func(err error) {
+			// another actor ended (e.g. on SIGTERM): the UI must stop as well, or the group waits for it forever
+			application.Stop()
 			if err != nil {
 				logging.Warning("Error stopping UI: %v", err.Error())
 				pterm.Warning.Printfln("Error stopping UI: %v", err.Error())
 			} else {
 				logging.Debug("UI stopped.")
-				pterm.Debug.Printfln("Received SIGTERM signal, exiting...")
+				pterm.Debug.Printfln("UI stopped.")
 			}
 		})
 	}
 	{
 		sig := make(chan os.Signal, 1)
 		signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGINT)
+		stop := make(chan struct{})
 
 		g.Add(func() error {
-			<-sig
-			logging.Info("Received SIGTERM signal, exiting...")
-			pterm.Info.Printfln("Received SIGTERM signal, exiting...")
-
+			select {
+			case <-sig:
+				logging.Info("Received SIGTERM signal, exiting...")
+				pterm.Info.Printfln("Received SIGTERM signal, exiting...")
+			case <-stop:
+			}
 			return nil
 		}, func(err error) {
-			defer close(sig)
+			// sig is not closed: the signal package may still send to it
+			signal.Stop(sig)
+			close(stop)
 			cancel()
 		})
 	}
