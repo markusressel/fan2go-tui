@@ -99,7 +99,7 @@ fan2go-tui demo
 ```
 
 This starts a mock server simulating realistic, dynamic sensor temperatures, curve evaluations, and fan responses. It
-serves the REST routes (`/fan`, `/curve`, `/sensor`, `/warnings`) and the event stream (`/stream/`) of the fan2go API. You can then connect to it by running `fan2go-tui` in another terminal, or launch both server and UI together:
+serves the REST routes (`/fan`, `/curve`, `/sensor`, `/warnings`, `/controller`) and the event stream (`/stream/`) of the fan2go API. You can then connect to it by running `fan2go-tui` in another terminal, or launch both server and UI together:
 
 ```shell
 fan2go-tui demo --ui
@@ -128,8 +128,8 @@ Then configure fan2go-tui by creating a YAML configuration file in **one** of th
 * `./fan2go-tui.yaml`
 
 ```shell
-sudo mkdir -P ~/.config/fan2go-tui
-sudo nano ~/.config/fan2go-tui/fan2go-tui.yaml
+mkdir -p ~/.config/fan2go-tui
+nano ~/.config/fan2go-tui/fan2go-tui.yaml
 ```
 
 ### Example
