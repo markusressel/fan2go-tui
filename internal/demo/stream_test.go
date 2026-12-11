@@ -53,8 +53,8 @@ func TestServer_Stream(t *testing.T) {
 	if len(snapshot.Fans) != 4 || len(snapshot.Curves) != 4 || len(snapshot.Sensors) != 4 || len(snapshot.Controllers) != 4 {
 		t.Errorf("unexpected snapshot: %+v", snapshot)
 	}
-	if len(snapshot.Warnings) != 1 || snapshot.Generation == "" {
-		t.Errorf("expected the simulated warning and a generation, got %v, %q", snapshot.Warnings, snapshot.Generation)
+	if len(snapshot.Warnings) != 2 || snapshot.Generation == "" {
+		t.Errorf("expected the 2 simulated warnings and a generation, got %v, %q", snapshot.Warnings, snapshot.Generation)
 	}
 	fan, err := client.FanFromApi("cpu-fan", snapshot.Fans["cpu-fan"])
 	if err != nil || fan.Config.Curve != "cpu-linear-curve" || len(fan.FanCurveData) == 0 || fan.MaxPwm != 255 {

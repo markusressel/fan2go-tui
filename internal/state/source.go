@@ -198,7 +198,12 @@ func (s *DataSource) applyEvent(event apiv1.Event, backoff *time.Duration) {
 		}
 		s.notify(true)
 	case apiv1.EventWarnings:
-		s.store.SetWarnings(event.Warnings)
+		warnings := event.Warnings
+		if warnings == nil {
+			// "null": the daemon has the warnings API (it sent the event), there are no warnings
+			warnings = []apiv1.WarningEntry{}
+		}
+		s.store.SetWarnings(warnings)
 		s.notify(true)
 	default:
 		logging.Debug("ignoring event of unknown type %q", event.Type)

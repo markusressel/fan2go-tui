@@ -50,7 +50,9 @@ type Store struct {
 	Sensors map[string]*SensorState
 
 	controllers map[string]apiv1.ControllerState
-	warnings    []apiv1.WarningEntry
+	// warnings are all current warnings of the daemon (from the push API or /warnings), nil if the daemon has no
+	// warnings API. The slice is replaced, never changed.
+	warnings []apiv1.WarningEntry
 
 	// generation is that of the last snapshot, liveSince the time of its sample: the history event that follows it
 	// fills the samples before liveSince.
@@ -212,7 +214,11 @@ func (s *Store) ApplySnapshot(snapshot *apiv1.Snapshot) error {
 	for id, controller := range snapshot.Controllers {
 		s.controllers[id] = controller
 	}
+	// a daemon with the push API has the warnings API: no warnings is an empty list, not nil (no warnings API)
 	s.warnings = slices.Clone(snapshot.Warnings)
+	if s.warnings == nil {
+		s.warnings = []apiv1.WarningEntry{}
+	}
 	return errors.Join(errs...)
 }
 
@@ -339,18 +345,12 @@ func (s *Store) ApplyFan(update *apiv1.FanUpdate) error {
 	return err
 }
 
-// SetWarnings replaces all warnings, as in a warnings event of the push API.
+// SetWarnings replaces all current warnings of the daemon, from a warnings event of the push API or /warnings of the
+// REST API. nil means that the daemon has no warnings API (it is older), see GetWarningCount.
 func (s *Store) SetWarnings(warnings []apiv1.WarningEntry) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	s.warnings = slices.Clone(warnings)
-}
-
-// GetWarnings returns all current warnings.
-func (s *Store) GetWarnings() []apiv1.WarningEntry {
-	s.mutex.RLock()
-	defer s.mutex.RUnlock()
-	return slices.Clone(s.warnings)
 }
 
 func (s *Store) warningsOf(kind string, id string) []apiv1.WarningEntry {
@@ -450,6 +450,13 @@ func (s *Store) GetSensors() map[string]*client.Sensor {
 		result[id] = ss.Sensor
 	}
 	return result
+}
+
+// GetWarningCount returns the number of current warnings of the daemon, and whether the daemon has a warnings API.
+func (s *Store) GetWarningCount() (count int, supported bool) {
+	s.mutex.RLock()
+	defer s.mutex.RUnlock()
+	return len(s.warnings), s.warnings != nil
 }
 
 func (s *Store) HasData() bool {

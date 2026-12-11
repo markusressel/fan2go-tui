@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/asecurityteam/rolling/v2 v2.2.3
-	github.com/elliotchance/orderedmap/v3 v3.1.1
+	github.com/elliotchance/orderedmap/v3 v3.2.0
 	github.com/gdamore/tcell/v2 v2.13.10
 	github.com/markusressel/fan2go v0.0.0-20261211003515-5f591e79dd7d
 	github.com/mitchellh/go-homedir v1.1.0
@@ -16,7 +16,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
 	golang.org/x/exp v0.0.0-20250819193227-8b4c13bb791b
-	golang.org/x/term v0.47.0
+	golang.org/x/term v0.48.0
 )
 
 require (
@@ -41,6 +41,6 @@ require (
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/subosito/gotenv v1.6.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/sys v0.49.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
 )

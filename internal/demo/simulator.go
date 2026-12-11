@@ -301,12 +301,22 @@ func (s *Simulator) initData() {
 
 	s.started = time.Now()
 	s.lastTick = s.started
+	// examples of a fan and a sensor warning, with the text of the daemon, to show how the UI presents them. They are
+	// in the order of /warnings of fan2go: fans first, then sensors, then curves, each sorted by ID.
 	s.warnings = []apiv1.WarningEntry{
 		{
-			Kind:    "fan",
-			ID:      "case-exhaust",
-			Code:    "noRpmCurve",
-			Message: "The fan has no RPM curve yet, run 'fan2go fan init' to measure it (simulated warning).",
+			Kind: "fan",
+			ID:   "case-exhaust",
+			Code: "flatRpmCurve",
+			Message: "RPM stays at ~820 across the whole PWM range, so the fan doesn't react to PWM. " +
+				"Check the header (DC/PWM mode, BIOS fan setting, 3-pin fan on a PWM-only header). " +
+				"fan2go keeps controlling it with the configured range (maxPwm 255).",
+		},
+		{
+			Kind:    "sensor",
+			ID:      "nvme-temp",
+			Code:    "readFailures",
+			Message: "Reading the sensor failed 3 times in a row, fan2go uses its last value.",
 		},
 	}
 }

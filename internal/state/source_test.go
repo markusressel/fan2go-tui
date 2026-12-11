@@ -339,6 +339,8 @@ func newRestDaemon(t *testing.T) *restDaemon {
 		case "/sensor":
 			daemon.restRequests.Add(1)
 			_, _ = w.Write([]byte(`{"rest-sensor": {"configuration": {"id": "rest-sensor"}, "movingAvg": 40000}}`))
+		case "/warnings":
+			_, _ = w.Write([]byte(`[{"kind": "fan", "id": "rest-fan", "code": "flatRpmCurve", "message": "flat"}]`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -373,6 +375,10 @@ func TestDataSource_FallsBackToPolling(t *testing.T) {
 	// every poll adds a sample, at the time of the poll
 	if fan := store.GetFanState("rest-fan"); fan == nil || fan.Rpm.Len() < 2 || fan.Rpm.Values[0] != 100 {
 		t.Errorf("expected a sample per poll, got %+v", fan)
+	}
+	// the warnings of /warnings are shown when polling too
+	if fan := store.GetFanState("rest-fan"); fan == nil || len(fan.Warnings) != 1 || fan.Warnings[0].Code != "flatRpmCurve" {
+		t.Errorf("expected the polled warning of the fan, got %+v", fan)
 	}
 	if !source.Polling() || daemon.streamRequests.Load() != 1 {
 		t.Errorf("expected the data source to poll after one attempt to connect to the stream, got %v, %d attempts",

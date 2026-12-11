@@ -85,18 +85,29 @@ func TestServer_IntegrationWithApiClient(t *testing.T) {
 		t.Fatalf("unexpected cpu-temp: %v", cpuTemp)
 	}
 
-	// 7. Nonexistent items
+	// 7. GetWarnings: the example warnings of a fan and a sensor
+	warnings, err := apiClient.GetWarnings()
+	if err != nil {
+		t.Fatalf("GetWarnings failed: %v", err)
+	}
+	if warnings == nil || len(*warnings) != 2 ||
+		(*warnings)[0].Kind != "fan" || (*warnings)[0].ID != "case-exhaust" || (*warnings)[0].Code != "flatRpmCurve" ||
+		(*warnings)[1].Kind != "sensor" || (*warnings)[1].ID != "nvme-temp" {
+		t.Fatalf("unexpected warnings: %v", warnings)
+	}
+
+	// 8. Nonexistent items
 	_, err = apiClient.GetFan("nonexistent-fan")
 	if err == nil {
 		t.Fatalf("expected error for nonexistent fan, got nil")
 	}
 
-	// 8. Index endpoint
+	// 9. Index endpoint
 	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/", port))
 	if err != nil {
 		t.Fatalf("GET / failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 OK on /, got %d", resp.StatusCode)
 	}

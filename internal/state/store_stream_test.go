@@ -248,7 +248,18 @@ func TestStore_SetWarnings(t *testing.T) {
 	if warnings := store.GetCurveState("cpu-curve").Warnings; len(warnings) != 1 || warnings[0].Code != "error" {
 		t.Errorf("unexpected curve warnings: %v", warnings)
 	}
-	if len(store.GetWarnings()) != 2 {
-		t.Errorf("expected 2 warnings, got %v", store.GetWarnings())
+	if count, supported := store.GetWarningCount(); count != 2 || !supported {
+		t.Errorf("expected 2 warnings, got %d (supported: %v)", count, supported)
+	}
+}
+
+// A daemon with the push API has the warnings API: a snapshot without warnings means that there are none.
+func TestStore_SnapshotWithoutWarnings(t *testing.T) {
+	store := NewStore()
+	snapshot := testSnapshot()
+	snapshot.Warnings = nil
+	_ = store.ApplySnapshot(snapshot)
+	if count, supported := store.GetWarningCount(); count != 0 || !supported {
+		t.Errorf("expected no warnings of a daemon with the warnings API, got %d (supported: %v)", count, supported)
 	}
 }

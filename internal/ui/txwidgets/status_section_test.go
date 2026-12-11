@@ -10,14 +10,11 @@ import (
 )
 
 func TestStatusSections(t *testing.T) {
-	if sections := StatusSections(nil, nil); len(sections) != 0 {
+	if sections := StatusSections(nil); len(sections) != 0 {
 		t.Errorf("expected no section without a status, got %v", sections)
 	}
 
-	sections := StatusSections(
-		&apiv1.ControllerState{State: "stopped", Since: time.Now(), Error: "boom"},
-		[]apiv1.WarningEntry{{Kind: "fan", ID: "fan", Code: "flatRpmCurve", Message: "flat"}, {Code: "noMessage"}},
-	)
+	sections := StatusSections(&apiv1.ControllerState{State: "stopped", Since: time.Now(), Error: "boom"})
 	if len(sections) != 1 {
 		t.Fatalf("expected one section, got %v", sections)
 	}
@@ -26,7 +23,7 @@ func TestStatusSections(t *testing.T) {
 		lines = append(lines, field.Label+"="+field.Value)
 	}
 	text := strings.Join(lines, ",")
-	for _, expected := range []string{"Controller=stopped", "Error=boom", "Warning=flat", "Warning=noMessage", "Since="} {
+	for _, expected := range []string{"Controller=stopped", "Error=boom", "Since="} {
 		if !strings.Contains(text, expected) {
 			t.Errorf("expected %q in %q", expected, text)
 		}
@@ -35,7 +32,7 @@ func TestStatusSections(t *testing.T) {
 
 func TestStatusSectionIsShownAfterGeneral(t *testing.T) {
 	component := NewConfigInfoComponent()
-	sections := append(FanConfigSections(client.FanConfig{ID: "fan", HwMon: &client.HwMonFanConfig{Platform: "nct6798"}}), StatusSections(&apiv1.ControllerState{State: "running"}, nil)...)
+	sections := append(FanConfigSections(client.FanConfig{ID: "fan", HwMon: &client.HwMonFanConfig{Platform: "nct6798"}}), StatusSections(&apiv1.ControllerState{State: "running"})...)
 	component.SetSections(sections)
 	text := component.layout.GetText(true)
 	general, status, source := strings.Index(text, "[General]"), strings.Index(text, "[Status]"), strings.Index(text, "nct6798")

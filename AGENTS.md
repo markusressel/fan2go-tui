@@ -34,11 +34,12 @@ daemon: it shows the fans, curves and sensors of the daemon, with graphs of thei
   (`RestSensor`: `configuration`, `movingAvg`).
 - `internal/state/`: the data of the daemon. `DataSource` keeps the `Store` up to date from the event stream
   (`GET /stream/`: snapshot, history, values, fan and warnings events; the values of every control cycle), reconnects
-  with a backoff, and falls back to `Poller` (polls fans, curves and sensors in parallel, every `ui.updateInterval`)
-  if the daemon has no stream. `Store` keeps the values of the last 15 minutes (`Retention`) as `Samples` (times and
+  with a backoff, and falls back to `Poller` (polls fans, curves, sensors and `/warnings` in parallel, every
+  `ui.updateInterval`) if the daemon has no stream. `Store` keeps the values of the last 15 minutes (`Retention`) as `Samples` (times and
   values) per series (`FanState.Rpm`/`Pwm`, `CurveState.History`, `SensorState.History`), merges the history of the
-  daemon in front of them, and keeps the controller states and the warnings. `Samples.Buckets` computes the columns
-  of the graphs (the mean per time bucket of the zoom).
+  daemon in front of them, and keeps the controller states and the warnings (one list of `apiv1.WarningEntry` from
+  either path, nil for a daemon without the warnings API; the states get the warnings of their item).
+  `Samples.Buckets` computes the columns of the graphs (the mean per time bucket of the zoom).
 - `internal/uistate/`: what the application remembers between runs (`$XDG_STATE_HOME/fan2go-tui/state.json`): the
   page and the selections per daemon address, toggles. Namespaced JSON values, saving is debounced, several instances
   share the file (see the package comment). `uistate.Current` is nil in tests unless set, then nothing is saved.
@@ -60,7 +61,8 @@ daemon: it shows the fans, curves and sensors of the daemon, with graphs of thei
   - `util/`: `ListComponent[T]` (the scrollable lists of the pages, with `ListSelection`/`SelectionMemory` to keep
     and restore the selection), `RowSelectionTable[T]`, `ScrollbarComponent`, windows (`SetupWindow`), colors.
   - `txwidgets/`: `ConfigInfoComponent` (the info panes) and `config_sections.go` (how the configuration of a fan,
-    curve or sensor is shown), `Span`/`ColorTag` for colored text.
+    curve or sensor is shown), `status_section.go` (the controller state of a fan), `warnings.go` (the warning
+    marker in titles and the messages above the configuration), `Span`/`ColorTag` for colored text.
   - `shortcut_helper/`: shortcut entries, key names, the shortcut bar at the bottom (hidden with `?`).
   - `dialog/`, `status_message/`, `header.go`: the connecting dialog, status messages in the header.
   - `theme/`: all colors (`theme.Colors`), types in `common.go`, values in `dark.go`.

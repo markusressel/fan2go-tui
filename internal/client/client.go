@@ -301,6 +301,10 @@ type Fan2goApiClient interface {
 
 	GetSensors() (*map[string]*Sensor, error)
 	GetSensor(label string) (*Sensor, error)
+
+	// GetWarnings returns the current warnings of all fans, sensors and curves. ErrNotFound if the daemon has no
+	// warnings API (before fan2go added it).
+	GetWarnings() (*[]apiv1.WarningEntry, error)
 }
 
 const (
@@ -312,6 +316,10 @@ const (
 	// itself has no overall timeout.
 	ResponseHeaderTimeout = 10 * time.Second
 )
+
+// ErrNotFound is returned for a 404 response: the API is not enabled, or (for a single item or a newer endpoint)
+// the daemon does not know it. The UI shows it with a capitalized hint, see util.ErrorMessage in internal/ui/util.
+var ErrNotFound = errors.New("fan2go API not found (is it enabled?)")
 
 type Fan2goApiClientEcho struct {
 	// hostPort is the host and port of the fan2go API, see joinHostPort
@@ -427,6 +435,13 @@ func (client *Fan2goApiClientEcho) GetSensor(label string) (*Sensor, error) {
 	return (*result).Sensor(), nil
 }
 
+func (client *Fan2goApiClientEcho) GetWarnings() (*[]apiv1.WarningEntry, error) {
+	url := client.endpointUrl("warnings")
+
+	var data []apiv1.WarningEntry
+	return doGet(client.webclient, url, data)
+}
+
 func doGet[T any](client *http.Client, url string, data T) (*T, error) {
 
 	// Build the request
@@ -454,7 +469,7 @@ func doGet[T any](client *http.Client, url string, data T) (*T, error) {
 
 	// Check the status code
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, errors.New("Cannot reach fan2go daemon, did you enable its API?")
+		return nil, ErrNotFound
 	} else if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("Unexpected API status code: %s", resp.Status)
 	}

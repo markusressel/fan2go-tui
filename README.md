@@ -16,6 +16,8 @@
 * [x] Visualize detected and configured fans
 * [x] Monitor curve values
 * [x] Inspect sensor readings
+* [x] Show the warnings the daemon detects about fans, sensors and curves (e.g. a fan that doesn't react to PWM), with
+  their count in the header (needs a fan2go version with the warnings API)
 * [x] Remembers the shown page, the selected fan, curve and sensor of each fan2go daemon and whether the shortcuts
   are hidden between runs (in `~/.local/state/fan2go-tui/state.json`). `--fresh` (or `ui.restoreSession: false` in
   the configuration) starts on the first page instead.
@@ -30,17 +32,16 @@
 fan2go-tui connects to the event stream of the fan2go API (`GET /stream/`, the push API). The daemon sends everything
 once (a snapshot), the values it recorded during the last 15 minutes (its history), then the current values of all
 fans, curves and sensors once per control cycle (`fanController.adjustmentTickRate`, 200ms by default), and changes of
-the fans and of the warnings as they happen. The info panels show the state of the controller of each fan and the
-current warnings about fans, curves and sensors.
+the fans and of the warnings as they happen. The info panels show the state of the controller of each fan.
 
 * The graphs keep the values of the last 15 minutes. Each column of a graph is the mean of the values in a time span,
   shown in the header (`- 500ms/col +`): `+` zooms in (down to 200ms per column), `-` zooms out (up to 30s per column,
   the whole 15 minutes in 30 columns). Zooming is instant and keeps all values. Times without values (e.g. while
   fan2go-tui was not connected; the daemon records only while a client is connected) are gaps in the graphs.
 * The push API needs the fan2go release that includes it. With an older daemon (no `/stream/`), fan2go-tui falls back
-  to polling the REST API (`/fan`, `/curve`, `/sensor`) every `ui.updateInterval` (500ms by default). It remembers that
-  until it is restarted, and tries the event stream again every 5 minutes. Controller states, warnings and the history
-  of the daemon are only shown with the push API.
+  to polling the REST API (`/fan`, `/curve`, `/sensor`, `/warnings`) every `ui.updateInterval` (500ms by default). It
+  remembers that until it is restarted, and tries the event stream again every 5 minutes. Controller states and the
+  history of the daemon are only shown with the push API.
 * When the connection is lost (e.g. the daemon restarts or reloads its config), fan2go-tui shows it in the header and
   reconnects after 0.5s, doubling the delay up to 5s. The graphs keep their values across reconnects, and the history
   of the daemon fills the time in between.
@@ -67,7 +68,13 @@ the [releases page](https://github.com/markusressel/fan2go-tui/releases).
 <details>
 <summary>Community Maintained Packages</summary>
 
-None yet
+### Gentoo ![Gentoo](https://img.shields.io/badge/Gentoo-%2354487A.svg?logo=gentoo&logoColor=white)
+
+Enable the repository as read in [Project:GURU/Information for End Users](https://wiki.gentoo.org/wiki/Project:GURU/Information_for_End_Users) then emerge the package:
+
+```sh
+emerge --ask sys-power/fan2go-tui
+```
 
 </details>
 
@@ -92,7 +99,7 @@ fan2go-tui demo
 ```
 
 This starts a mock server simulating realistic, dynamic sensor temperatures, curve evaluations, and fan responses. It
-serves the REST routes (`/fan`, `/curve`, `/sensor`) and the event stream (`/stream/`) of the fan2go API. You can then connect to it by running `fan2go-tui` in another terminal, or launch both server and UI together:
+serves the REST routes (`/fan`, `/curve`, `/sensor`, `/warnings`) and the event stream (`/stream/`) of the fan2go API. You can then connect to it by running `fan2go-tui` in another terminal, or launch both server and UI together:
 
 ```shell
 fan2go-tui demo --ui

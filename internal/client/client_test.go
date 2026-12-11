@@ -1,13 +1,17 @@
 package client
 
 import (
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
+
+	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
 )
 
 func TestJoinHostPort(t *testing.T) {
@@ -185,7 +189,7 @@ func TestApiClient_EndpointsAndErrors(t *testing.T) {
 
 	// 404 error
 	_, err = api.GetFan("non-existent-404")
-	if err == nil || !strings.Contains(err.Error(), "Cannot reach fan2go daemon") {
+	if !errors.Is(err, ErrNotFound) {
 		t.Errorf("expected daemon 404 error, got %v", err)
 	}
 
@@ -213,5 +217,43 @@ func TestDoGetWithAnInvalidResponse(t *testing.T) {
 func TestBaseUrl(t *testing.T) {
 	if actual, expected := BaseUrl("fe80::1%eth0", 9001), "http://[fe80::1%25eth0]:9001"; actual != expected {
 		t.Errorf("BaseUrl = %q, expected %q", actual, expected)
+	}
+}
+
+// newTestApiClient returns an API client for a test server with the given handler.
+func newTestApiClient(t *testing.T, handler http.Handler) Fan2goApiClient {
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	u, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("failed to parse test server url: %v", err)
+	}
+	port, _ := strconv.Atoi(u.Port())
+	return NewApiClient(u.Hostname(), port)
+}
+
+func TestApiClient_GetWarnings(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/warnings", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[{"kind": "fan", "id": "cpu", "code": "flatRpmCurve", "message": "RPM stays at ~750"}]`))
+	})
+
+	warnings, err := newTestApiClient(t, mux).GetWarnings()
+
+	if err != nil {
+		t.Fatalf("GetWarnings: %v", err)
+	}
+	expected := []apiv1.WarningEntry{{Kind: "fan", ID: "cpu", Code: "flatRpmCurve", Message: "RPM stays at ~750"}}
+	if !reflect.DeepEqual(*warnings, expected) {
+		t.Errorf("GetWarnings = %v, expected %v", *warnings, expected)
+	}
+}
+
+// A daemon without the warnings API answers /warnings with 404.
+func TestApiClient_GetWarningsOfAnOlderDaemon(t *testing.T) {
+	warnings, err := newTestApiClient(t, http.NotFoundHandler()).GetWarnings()
+
+	if !errors.Is(err, ErrNotFound) || warnings != nil {
+		t.Errorf("expected ErrNotFound, got %v, %v", warnings, err)
 	}
 }
