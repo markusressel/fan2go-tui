@@ -5,10 +5,15 @@ import (
 	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/ui/graph"
 	"fan2go-tui/internal/ui/theme"
+	"math"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 )
+
+// sensorGraphMinTemp is the lowest temperature of the sensor graphs, in °C. Hardware sensors are rarely below room
+// temperature, so a range from 0 °C wastes the lower rows of the graph. See sensorGraphYMin for colder values.
+const sensorGraphMinTemp = 20
 
 type SensorGraphComponent struct {
 	application *tview.Application
@@ -66,7 +71,7 @@ func NewSensorGraphComponent(application *tview.Application, sensorState *state.
 	})
 	graphComponent.AddSeries(bar, graph.WithLegend(graph.NewGraphSeriesLegend("Temperature").WithUnit("°C")))
 
-	graphComponent.SetYRange(0, 100)
+	graphComponent.SetYRange(sensorGraphMinTemp, 100)
 
 	c.graphComponent = graphComponent
 	c.graphBar = bar
@@ -100,8 +105,24 @@ func (c *SensorGraphComponent) refresh() {
 		// one column per bucket of graph.Zoom
 		*c.values = c.SensorState.History.Buckets(graph.Zoom(), bufferSize)
 	}
+	component.SetYRange(sensorGraphYMin(*c.values, c.SensorState.Sensor.Value), 100)
 
 	component.Refresh()
+}
+
+// sensorGraphYMin returns the bottom of the y axis: sensorGraphMinTemp, or 1 °C below the coldest value shown (the
+// history in °C, the current value in m°C). The graph leaves out values at or below the bottom, and so would hide them.
+func sensorGraphYMin(values []float64, current *float64) float64 {
+	coldest := math.Inf(1)
+	for _, v := range values {
+		if !math.IsNaN(v) {
+			coldest = math.Min(coldest, v)
+		}
+	}
+	if current != nil {
+		coldest = math.Min(coldest, *current/1000)
+	}
+	return math.Min(sensorGraphMinTemp, math.Floor(coldest)-1)
 }
 
 func (c *SensorGraphComponent) GetLayout() *tview.Flex {
