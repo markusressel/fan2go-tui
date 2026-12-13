@@ -61,6 +61,7 @@ var (
 			CurveMin:           tcell.ColorGray,
 			CurveMax:           tcell.ColorGray,
 			CurrentCurveMarker: SecondaryColor,
+			CurveStep:          tcell.ColorSilver,
 
 			Sensor:    tcell.ColorBlue,
 			SensorMin: tcell.ColorGray,

@@ -6,7 +6,10 @@ import (
 	"fan2go-tui/internal/ui/graph"
 	"fan2go-tui/internal/ui/theme"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
+	"strconv"
 
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
@@ -24,7 +27,10 @@ type CurveShapeComponent struct {
 	CurveState  *state.CurveState
 	SensorState *state.SensorState
 
-	layout              *tview.Flex
+	layout *tview.Flex
+	// currentText shows the current temperature and value above the graph, not in its legend, which would cover the
+	// steps at the bottom or top of a narrow graph.
+	currentText         *tview.TextView
 	graphComponent      *graph.GraphComponent
 	seriesValueProvider *graph.DiscreteIntSeriesValueProvider
 	// minX and maxX are the range of temperatures of the graph, see linearCurvePoints.
@@ -47,6 +53,8 @@ func NewCurveShapeComponent(application *tview.Application, curveState *state.Cu
 		WithLegendCorner(graph.LegendCornerBottomRight).
 		WithYAxisLabelDataType(tvxwidgets.PlotYAxisLabelDataInt).
 		WithOverlays(
+			// The steps come first, so the current value is drawn on top of them.
+			graph.Points(c.stepPoints).WithColor(theme.Colors.Graph.CurveStep),
 			newCurrentCurveYAxisLabelOverlay(c.getCurve),
 			graph.Marker(c.currentPoint).WithColor(theme.Colors.Graph.CurrentCurveMarker),
 		)
@@ -57,11 +65,13 @@ func NewCurveShapeComponent(application *tview.Application, curveState *state.Cu
 	)
 
 	line := graph.NewGraphLineFromSeriesValueProvider("Curve", c.seriesValueProvider)
-	graphComponent.AddSeries(line, graph.WithLegend(graph.NewGraphSeriesLegend("Value / °C").WithTextFunc(c.currentText)))
+	graphComponent.AddSeries(line, graph.WithLegend(graph.NewGraphSeriesLegend("Value")))
 	graphComponent.SetYRange(0, 255)
 	c.graphComponent = graphComponent
 
+	c.currentText = tview.NewTextView().SetTextColor(theme.Colors.Graph.CurrentCurveMarker)
 	c.layout = c.createLayout()
+	c.layout.AddItem(c.currentText, 1, 0, false)
 	c.layout.AddItem(graphComponent.GetLayout(), 0, 1, false)
 
 	c.refresh()
@@ -98,8 +108,8 @@ func (c *CurveShapeComponent) currentPoint() graph.XY {
 	return graph.XY{X: math.Min(math.Max(temperature, c.minX), c.maxX), Y: value}
 }
 
-// currentText returns the current temperature and value, the value also in percent of 255, the full speed.
-func (c *CurveShapeComponent) currentText() string {
+// getCurrentText returns the current temperature and value, the value also in percent of 255, the full speed.
+func (c *CurveShapeComponent) getCurrentText() string {
 	temperature, value := c.current()
 	if math.IsNaN(temperature) || math.IsNaN(value) {
 		return ""
@@ -107,19 +117,35 @@ func (c *CurveShapeComponent) currentText() string {
 	return fmt.Sprintf("%.1f °C → %.0f (%.0f %%)", temperature, value, value/255*100)
 }
 
-// linearCurvePoints returns the points of the graph of a linear curve and its range of temperatures: the steps, or
-// without steps the min and max temperature at 0 and 255 like fan2go does, extended by a margin at the first and
-// last value, which fan2go uses outside them.
-func linearCurvePoints(config *client.LinearCurveConfig) (points map[int]float64, minX float64, maxX float64) {
-	points = map[int]float64{}
+// linearCurveSteps returns the steps of a linear curve, or without steps the min and max temperature at 0 and 255 like
+// fan2go does.
+func linearCurveSteps(config *client.LinearCurveConfig) map[int]float64 {
 	if len(config.Steps) > 0 {
-		for temperature, value := range config.Steps {
-			points[temperature] = value
-		}
-	} else {
-		points[config.Min] = 0
-		points[config.Max] = 255
+		return config.Steps
 	}
+	return map[int]float64{config.Min: 0, config.Max: 255}
+}
+
+// stepPoints returns the steps of the curve labeled "temperature/value", sorted by temperature so the labels are
+// placed the same way on every draw.
+func (c *CurveShapeComponent) stepPoints() []graph.LabeledXY {
+	steps := linearCurveSteps(c.CurveState.Curve.Config.Linear)
+	temperatures := slices.Sorted(maps.Keys(steps))
+	points := make([]graph.LabeledXY, 0, len(temperatures))
+	for _, temperature := range temperatures {
+		value := steps[temperature]
+		points = append(points, graph.LabeledXY{
+			XY:    graph.XY{X: float64(temperature), Y: value},
+			Label: fmt.Sprintf("%d/%s", temperature, strconv.FormatFloat(value, 'f', -1, 64)),
+		})
+	}
+	return points
+}
+
+// linearCurvePoints returns the points of the graph of a linear curve and its range of temperatures: its steps (see
+// linearCurveSteps), extended by a margin at the first and last value, which fan2go uses outside them.
+func linearCurvePoints(config *client.LinearCurveConfig) (points map[int]float64, minX float64, maxX float64) {
+	points = maps.Clone(linearCurveSteps(config))
 
 	first, last := math.MaxInt, math.MinInt
 	for temperature := range points {
@@ -140,6 +166,7 @@ func (c *CurveShapeComponent) refresh() {
 	c.graphComponent.SetXRange(minX, maxX)
 	c.graphComponent.ZoomToRangeX(minX, maxX)
 	c.graphComponent.Refresh()
+	c.currentText.SetText(c.getCurrentText())
 }
 
 func (c *CurveShapeComponent) GetLayout() *tview.Flex {

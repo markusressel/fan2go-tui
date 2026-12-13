@@ -7,6 +7,7 @@ import (
 	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/testutil"
 	"fan2go-tui/internal/ui/graph"
+	"fan2go-tui/internal/ui/theme"
 	"fmt"
 	"maps"
 	"math"
@@ -132,6 +133,17 @@ func TestCurvesPage_ShowsShapeOfLinearCurves(t *testing.T) {
 		return strings.Contains(screenText(screen), expected)
 	})
 
+	// cpu-linear-curve has no steps: its min and max are marked as steps.
+	testutil.OnUiThread(t, app, func() {
+		text := screenText(screen)
+		if !strings.Contains(text, "40/0") && !strings.Contains(text, "80/255") {
+			t.Errorf("expected a label of a step:\n%s", text)
+		}
+		if dots := stepDots(screen); dots != 2 {
+			t.Errorf("expected 2 dots of steps, got %d:\n%s", dots, text)
+		}
+	})
+
 	var index int
 	testutil.OnUiThread(t, app, func() { index = curvesPage.GetSelectedIndex() })
 	for range 3 {
@@ -164,6 +176,18 @@ func screenText(screen tcell.SimulationScreen) string {
 		}
 	}
 	return text.String()
+}
+
+// stepDots returns the number of dots of steps on screen.
+func stepDots(screen tcell.SimulationScreen) int {
+	cells, _, _ := screen.GetContents()
+	dots := 0
+	for _, cell := range cells {
+		if foreground, _, _ := cell.Style.Decompose(); len(cell.Runes) > 0 && cell.Runes[0] == '●' && foreground == theme.Colors.Graph.CurveStep {
+			dots++
+		}
+	}
+	return dots
 }
 
 // Regression: the marker of the current value was not drawn when the temperature was outside the range of the graph,
