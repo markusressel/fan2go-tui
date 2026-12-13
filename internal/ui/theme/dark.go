@@ -57,9 +57,10 @@ var (
 			CurrentRpmMarker: SecondaryColor,
 			HeatmapBase:      tcell.ColorGold,
 
-			Curve:    tcell.ColorBlue,
-			CurveMin: tcell.ColorGray,
-			CurveMax: tcell.ColorGray,
+			Curve:              tcell.ColorBlue,
+			CurveMin:           tcell.ColorGray,
+			CurveMax:           tcell.ColorGray,
+			CurrentCurveMarker: SecondaryColor,
 
 			Sensor:    tcell.ColorBlue,
 			SensorMin: tcell.ColorGray,

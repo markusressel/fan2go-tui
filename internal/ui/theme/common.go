@@ -102,6 +102,8 @@ type GraphsColors struct {
 	Curve    tcell.Color
 	CurveMin tcell.Color
 	CurveMax tcell.Color
+	// CurrentCurveMarker is the color of the marker of the current temperature and value on the shape of a curve.
+	CurrentCurveMarker tcell.Color
 
 	// Sensor
 	Sensor    tcell.Color

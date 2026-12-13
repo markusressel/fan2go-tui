@@ -103,7 +103,7 @@ func TestCurveListItemComponent_ScrollAndSetCurve(t *testing.T) {
 	}
 	curveState := &state.CurveState{Curve: curve}
 
-	item := NewCurveListItemComponent(app, curveState, nil, nil)
+	item := NewCurveListItemComponent(app, curveState, state.NewStore(), nil, nil)
 	if item.GetLayout() == nil {
 		t.Fatalf("expected non-nil layout")
 	}
