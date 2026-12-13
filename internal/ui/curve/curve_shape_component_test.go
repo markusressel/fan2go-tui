@@ -128,7 +128,7 @@ func TestCurvesPage_ShowsShapeOfLinearCurves(t *testing.T) {
 
 	temperature := *store.GetSensorState("cpu-temp").Sensor.Value / 1000
 	value := *store.GetCurveState("cpu-linear-curve").Curve.Value
-	expected := fmt.Sprintf("%.1f °C → %.0f (%.0f %%)", temperature, value, value/255*100)
+	expected := fmt.Sprintf("%.1f °C → %.0f %%", temperature, value/255*100)
 	testutil.WaitFor(t, app, "the current temperature and value of cpu-linear-curve shown", func() bool {
 		return strings.Contains(screenText(screen), expected)
 	})
@@ -136,7 +136,7 @@ func TestCurvesPage_ShowsShapeOfLinearCurves(t *testing.T) {
 	// cpu-linear-curve has no steps: its min and max are marked as steps.
 	testutil.OnUiThread(t, app, func() {
 		text := screenText(screen)
-		if !strings.Contains(text, "40/0") && !strings.Contains(text, "80/255") {
+		if !strings.Contains(text, "40°/0%") && !strings.Contains(text, "80°/100%") {
 			t.Errorf("expected a label of a step:\n%s", text)
 		}
 		if dots := stepDots(screen); dots != 2 {
@@ -259,5 +259,25 @@ func TestCurveShapeComponent_StepDotsAreOnTheLine(t *testing.T) {
 	}
 	if dots != 5 {
 		t.Errorf("expected 5 step dots, got %d", dots)
+	}
+}
+
+func TestCurvePercent(t *testing.T) {
+	for value, want := range map[float64]float64{0: 0, 76.5: 30, 127.5: 50, 255: 100} {
+		if got := curvePercent(value); got != want {
+			t.Errorf("%v: expected %v %%, got %v", value, want, got)
+		}
+	}
+}
+
+func TestCurveShapeComponent_StepLabelsInPercent(t *testing.T) {
+	component := &CurveShapeComponent{CurveState: &state.CurveState{Curve: &client.Curve{Config: client.CurveConfig{
+		Linear: &client.LinearCurveConfig{Sensor: "cpu", Steps: map[int]float64{80: 76.5, 88: 255}},
+	}}}}
+
+	points := component.stepPoints()
+
+	if len(points) != 2 || points[0].Label != "80°/30%" || points[0].Y != 30 || points[1].Label != "88°/100%" || points[1].Y != 100 {
+		t.Errorf("expected the steps 80°/30%% and 88°/100%%, got %+v", points)
 	}
 }
