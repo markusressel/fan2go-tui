@@ -71,8 +71,8 @@ func (o *PointsOverlay) draw(screen tcell.Screen, ctx OverlayRenderContext) {
 			continue
 		}
 		xIndex := ctx.XValueToIndex(point.X)
-		pointHeight := int(((point.Y - ctx.YMin) / (ctx.YMax - ctx.YMin)) * float64(height-1))
-		if xIndex < 0 || xIndex >= width || pointHeight < 0 || pointHeight >= height {
+		pointHeight, _, ok := mapValueToCellRow(point.Y, ctx.YMin, ctx.YMax, height)
+		if xIndex < 0 || xIndex >= width || !ok {
 			continue
 		}
 		cells = append(cells, labelCell{x: plotX + xIndex, y: plotY + height - 1 - pointHeight, label: len([]rune(point.Label))})

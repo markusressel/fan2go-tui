@@ -248,6 +248,22 @@ func segmentSubXEndpoints(startCellX, startSubY, endCellX, endSubY int) (int, in
 	return startRight, endLeft
 }
 
+// mapValueToCellRow returns the row of a value counted from the bottom of the plot, and its position within the row
+// (0 at the bottom, 0.75 at the top), from the braille sub-row drawLineSeries uses, so a point lands on the line.
+// ok is false for a value outside [yMin, yMax].
+func mapValueToCellRow(val, yMin, yMax float64, height int) (row int, fraction float64, ok bool) {
+	if val < yMin || val > yMax {
+		return 0, 0, false
+	}
+	totalSubRows := height * 4
+	subRowFromTop, ok := mapValueToBrailleSubRow(val, yMin, yMax, totalSubRows)
+	if !ok {
+		return 0, 0, false
+	}
+	subRowFromBottom := totalSubRows - 1 - subRowFromTop
+	return subRowFromBottom / 4, float64(subRowFromBottom%4) / 4, true
+}
+
 func mapValueToBrailleSubRow(val, yMin, yMax float64, totalSubRows int) (int, bool) {
 	if totalSubRows <= 0 || yMax <= yMin || math.IsNaN(val) || math.IsInf(val, 0) {
 		return 0, false

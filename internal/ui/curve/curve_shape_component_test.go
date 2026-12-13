@@ -216,3 +216,48 @@ func TestCurveShapeComponent_CurrentPointStaysInRange(t *testing.T) {
 		}
 	}
 }
+
+// Regression: the step dots were placed one row below the line in the middle of the graph, as they did not map
+// values to rows like the line does.
+func TestCurveShapeComponent_StepDotsAreOnTheLine(t *testing.T) {
+	screen := tcell.NewSimulationScreen("UTF-8")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer screen.Fini()
+	screen.SetSize(60, 24)
+	app := tview.NewApplication()
+	app.SetScreen(screen)
+	curveState := &state.CurveState{Curve: &client.Curve{
+		CurveValues: apiv1.CurveValues{Value: floatPtr(77)},
+		Config: client.CurveConfig{
+			ID:     "cpu-curve",
+			Linear: &client.LinearCurveConfig{Sensor: "cpu", Steps: map[int]float64{70: 77, 75: 81, 80: 108, 85: 180, 88: 255}},
+		},
+	}}
+	sensorState := &state.SensorState{Sensor: &client.Sensor{SensorValues: apiv1.SensorValues{Value: floatPtr(50000)}}}
+	component := NewCurveShapeComponent(app, curveState, sensorState)
+	app.SetRoot(component.GetLayout(), true)
+	component.SetCurve(curveState, sensorState)
+	app.ForceDraw()
+
+	isLine := func(r rune) bool { return r >= 0x2801 && r <= 0x28FF }
+	cells, width, height := screen.GetContents()
+	dots := 0
+	for y := 0; y < height; y++ {
+		for x := 1; x < width-1; x++ {
+			cell := cells[y*width+x]
+			if foreground, _, _ := cell.Style.Decompose(); len(cell.Runes) == 0 || cell.Runes[0] != '●' || foreground != theme.Colors.Graph.CurveStep {
+				continue
+			}
+			dots++
+			left, right := cells[y*width+x-1].Runes, cells[y*width+x+1].Runes
+			if !(len(left) > 0 && isLine(left[0])) && !(len(right) > 0 && isLine(right[0])) {
+				t.Errorf("the step dot at column %d, row %d is not on the line", x, y)
+			}
+		}
+	}
+	if dots != 5 {
+		t.Errorf("expected 5 step dots, got %d", dots)
+	}
+}
