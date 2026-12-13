@@ -119,7 +119,7 @@ func (b *GraphBar) GetYAxisShift() float64      { return b.yAxisShift }
 func (b *GraphBar) GetYOffset() float64         { return b.yOffset }
 
 func (b *GraphBar) SetXRange(xMin, xMax float64) {
-	b.xAxisShift = -1 * xMin
+	b.xAxisShift = xMin
 	b.xMax = &xMax
 }
 
