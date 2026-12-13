@@ -77,8 +77,8 @@ func TestSensorGraphComponent_YAxisStartsAtMinTemp(t *testing.T) {
 // Regression: a value below sensorGraphMinTemp was hidden, without its bar and its value label.
 func TestSensorGraphComponent_ShowsValueBelowMinTemp(t *testing.T) {
 	lines := drawSensorGraph(t, 18000)
-	if lowest := lowestYAxisLabel(lines); !(lowest < 18) {
-		t.Errorf("expected the y axis to start below 18 °C, got %v", lowest)
+	if lowest := lowestYAxisLabel(lines); lowest != 15 {
+		t.Errorf("expected the y axis to start at 15 °C, got %v", lowest)
 	}
 	if !strings.Contains(strings.Join(lines, "\n"), "18.00") {
 		t.Errorf("expected the value label 18.00:\n%s", strings.Join(lines, "\n"))
@@ -95,9 +95,16 @@ func TestSensorGraphYMin(t *testing.T) {
 	}{
 		{"no values", nil, nil, sensorGraphMinTemp},
 		{"warm values", []float64{nan, 35, 48}, floatPtr(40000), sensorGraphMinTemp},
-		{"cold history", []float64{nan, 18.4, 30}, floatPtr(30000), 17},
-		{"cold current value", []float64{30}, floatPtr(15500), 14},
-		{"at the minimum", []float64{20}, nil, 19},
+		{"just above the minimum", []float64{20.1}, nil, sensorGraphMinTemp},
+		// the whole history counts, not only the visible part: the axis doesn't move when the cold value scrolls away
+		{"cold history", []float64{nan, 18.4, 30}, floatPtr(30000), 15},
+		{"small changes keep the axis", []float64{16.2, 19.9}, nil, 15},
+		{"cold current value", []float64{30}, floatPtr(15500), 15},
+		// the bottom must be below the coldest value, or the graph would leave it out
+		{"at the minimum", []float64{20}, nil, 15},
+		{"at a step", []float64{15}, nil, 10},
+		{"below zero", []float64{-3}, nil, -5},
+		{"NaN current value", []float64{30}, floatPtr(nan), sensorGraphMinTemp},
 	}
 	for _, tt := range tests {
 		if got := sensorGraphYMin(tt.values, tt.current); got != tt.want {
