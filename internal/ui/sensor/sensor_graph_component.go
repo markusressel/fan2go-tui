@@ -5,10 +5,19 @@ import (
 	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/ui/graph"
 	"fan2go-tui/internal/ui/theme"
+	"math"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
 )
+
+// sensorGraphMinTemp is the lowest temperature of the sensor graphs, in °C. Hardware sensors are rarely below room
+// temperature, so a range from 0 °C wastes the lower rows of the graph. See sensorGraphYMin for colder values.
+const sensorGraphMinTemp = 20
+
+// sensorGraphYStep is the step of the bottom of the y axis below sensorGraphMinTemp, in °C, so that small changes of
+// the coldest value don't move the axis.
+const sensorGraphYStep = 5
 
 type SensorGraphComponent struct {
 	application *tview.Application
@@ -66,7 +75,7 @@ func NewSensorGraphComponent(application *tview.Application, sensorState *state.
 	})
 	graphComponent.AddSeries(bar, graph.WithLegend(graph.NewGraphSeriesLegend("Temperature").WithUnit("°C")))
 
-	graphComponent.SetYRange(0, 100)
+	graphComponent.SetYRange(sensorGraphMinTemp, 100)
 
 	c.graphComponent = graphComponent
 	c.graphBar = bar
@@ -100,8 +109,29 @@ func (c *SensorGraphComponent) refresh() {
 		// one column per bucket of graph.Zoom
 		*c.values = c.SensorState.History.Buckets(graph.Zoom(), bufferSize)
 	}
+	component.SetYRange(sensorGraphYMin(c.SensorState.History.Values, c.SensorState.Sensor.Value), 100)
 
 	component.Refresh()
+}
+
+// sensorGraphYMin returns the bottom of the y axis: sensorGraphMinTemp, or the multiple of sensorGraphYStep below the
+// coldest known value. That is the whole history (in °C), not only the visible part, and the current value (in m°C), so
+// the axis doesn't change when the graph scrolls or zooms. The graph leaves out values at or below the bottom, so the
+// bottom is always below the coldest value.
+func sensorGraphYMin(history []float64, current *float64) float64 {
+	coldest := math.Inf(1)
+	for _, v := range history {
+		if !math.IsNaN(v) {
+			coldest = math.Min(coldest, v)
+		}
+	}
+	if current != nil && !math.IsNaN(*current) {
+		coldest = math.Min(coldest, *current/1000)
+	}
+	if coldest > sensorGraphMinTemp {
+		return sensorGraphMinTemp
+	}
+	return (math.Ceil(coldest/sensorGraphYStep) - 1) * sensorGraphYStep
 }
 
 func (c *SensorGraphComponent) GetLayout() *tview.Flex {
