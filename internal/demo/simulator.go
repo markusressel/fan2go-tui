@@ -361,14 +361,14 @@ func (s *Simulator) Tick(dt float64) {
 	s.sensors["case-temp"].Value = floatPtr(caseTemp * 1000.0)
 	s.sensors["nvme-temp"].Value = floatPtr(nvmeTemp * 1000.0)
 
-	// 1. cpu-linear-curve (min 40, max 80, output 50 to 255)
+	// 1. cpu-linear-curve (min 40, max 80, output 0 to 255 like fan2go)
 	var cpuCurveVal float64
 	if cpuTemp <= 40.0 {
-		cpuCurveVal = 50.0
+		cpuCurveVal = 0.0
 	} else if cpuTemp >= 80.0 {
 		cpuCurveVal = 255.0
 	} else {
-		cpuCurveVal = 50.0 + ((cpuTemp-40.0)/40.0)*(255.0-50.0)
+		cpuCurveVal = ((cpuTemp - 40.0) / 40.0) * 255.0
 	}
 	s.curves["cpu-linear-curve"].Value = floatPtr(math.Round(cpuCurveVal*10) / 10)
 
@@ -406,7 +406,8 @@ func (s *Simulator) Tick(dt float64) {
 
 	// Update fans towards curve values
 	// cpu-fan
-	cpuTargetPwm := int(math.Round(cpuCurveVal))
+	// cpuTargetPwm keeps the fan at its minPwm, as it is configured to never stop.
+	cpuTargetPwm := max(int(math.Round(cpuCurveVal)), 40)
 	cpuPwm := approach(s.fanPwm("cpu-fan"), cpuTargetPwm, 0.25)
 	s.fans["cpu-fan"].FanValues = fanValues(cpuPwm, cpuTargetPwm, interpolateRpm(cpuPwm, s.cpuFanCal)+int((s.rng.Float64()-0.5)*16.0))
 

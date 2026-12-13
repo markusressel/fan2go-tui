@@ -64,9 +64,8 @@ func (o *MarkerOverlay) draw(screen tcell.Screen, ctx OverlayRenderContext) {
 		return
 	}
 
-	pointHeightFloat := ((coord.Y - ctx.YMin) / (ctx.YMax - ctx.YMin)) * float64(height-1)
-	pointHeight := int(pointHeightFloat)
-	if pointHeight < 0 || pointHeight >= height {
+	pointHeight, fraction, ok := mapValueToCellRow(coord.Y, ctx.YMin, ctx.YMax, height)
+	if !ok {
 		return
 	}
 
@@ -78,11 +77,10 @@ func (o *MarkerOverlay) draw(screen tcell.Screen, ctx OverlayRenderContext) {
 	markerRune := o.rune
 	if markerRune == rune(0x2836) {
 		// Shift a 4-dot block top/center/bottom depending on sub-cell Y position.
-		fraction := pointHeightFloat - float64(pointHeight)
 		switch {
-		case fraction >= 2.0/3.0:
+		case fraction >= 0.75:
 			markerRune = rune(0x281B) // rows 0+1
-		case fraction <= 1.0/3.0:
+		case fraction <= 0.25:
 			markerRune = rune(0x28E4) // rows 2+3
 		default:
 			markerRune = rune(0x2836) // rows 1+2

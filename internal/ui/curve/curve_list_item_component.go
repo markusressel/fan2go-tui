@@ -12,19 +12,26 @@ type CurveListItemComponent struct {
 	application *tview.Application
 
 	CurveState *state.CurveState
+	// store holds the state of the sensor of a linear curve.
+	store *state.Store
 
 	layout *tview.Flex
 	// window is the bordered box of the curve, its title shows whether the curve has warnings
-	window *tview.Flex
+	window          *tview.Flex
+	graphHostLayout *tview.Flex
 
 	curveInfoComponent  *CurveInfoComponent
 	curveGraphComponent *CurveGraphComponent
+	// curveShapeComponent is nil for a curve without a linear config.
+	curveShapeComponent *CurveShapeComponent
+	curveShapeSpacer    *tview.Box
 }
 
-func NewCurveListItemComponent(application *tview.Application, curveState *state.CurveState, onOpenSensor func(sensorID string), onOpenCurve func(curveID string)) *CurveListItemComponent {
+func NewCurveListItemComponent(application *tview.Application, curveState *state.CurveState, store *state.Store, onOpenSensor func(sensorID string), onOpenCurve func(curveID string)) *CurveListItemComponent {
 	c := &CurveListItemComponent{
 		application: application,
 		CurveState:  curveState,
+		store:       store,
 	}
 
 	c.layout = c.createLayout(onOpenSensor, onOpenCurve)
@@ -55,10 +62,37 @@ func (c *CurveListItemComponent) createLayout(onOpenSensor func(sensorID string)
 	curveGraphComponent := NewCurveGraphComponent(c.application, c.CurveState)
 	c.curveGraphComponent = curveGraphComponent
 	curveGraphComponent.SetCurve(c.CurveState)
-	layout = curveGraphComponent.GetLayout()
-	curveColumnLayout.AddItem(layout, 0, 3, true)
+	c.graphHostLayout = tview.NewFlex().SetDirection(tview.FlexColumn)
+	c.graphHostLayout.AddItem(curveGraphComponent.GetLayout(), 0, 1, true)
+	curveColumnLayout.AddItem(c.graphHostLayout, 0, 3, true)
+
+	c.ensureShapeComponent()
 
 	return rootLayout
+}
+
+// ensureShapeComponent shows the shape of the curve next to its graph if the curve has a linear config, as the config
+// can change when the daemon reloads it.
+func (c *CurveListItemComponent) ensureShapeComponent() {
+	linear := c.CurveState.Curve.Config.Linear
+	if linear == nil {
+		if c.curveShapeComponent != nil {
+			c.graphHostLayout.RemoveItem(c.curveShapeSpacer)
+			c.graphHostLayout.RemoveItem(c.curveShapeComponent.GetLayout())
+			c.curveShapeComponent = nil
+		}
+		return
+	}
+
+	sensorState := c.store.GetSensorState(linear.Sensor)
+	if c.curveShapeComponent != nil {
+		c.curveShapeComponent.SetCurve(c.CurveState, sensorState)
+		return
+	}
+	c.curveShapeComponent = NewCurveShapeComponent(c.application, c.CurveState, sensorState)
+	c.curveShapeSpacer = tview.NewBox()
+	c.graphHostLayout.AddItem(c.curveShapeSpacer, 1, 0, false)
+	c.graphHostLayout.AddItem(c.curveShapeComponent.GetLayout(), 0, 1, false)
 }
 
 func (c *CurveListItemComponent) GetLayout() *tview.Flex {
@@ -75,6 +109,7 @@ func (c *CurveListItemComponent) refresh() {
 	c.curveInfoComponent.SetWarnings(c.CurveState.Warnings)
 	c.curveInfoComponent.SetCurve(c.CurveState.Curve)
 	c.curveGraphComponent.SetCurve(c.CurveState)
+	c.ensureShapeComponent()
 }
 
 func (c *CurveListItemComponent) ScrollHorizontal(delta int) {

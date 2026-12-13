@@ -175,6 +175,20 @@ func TestGraphLine_RangesAndShifts(t *testing.T) {
 	}
 }
 
+// Regression: the first column of a series showed -xMin instead of xMin, so only a range from 0 was drawn right.
+func TestSeries_XRangeStartsAtXMin(t *testing.T) {
+	for _, series := range []GraphSeries{NewGraphLine("Line", nil, nil, nil), NewGraphBar("Bar", nil, nil, nil)} {
+		series.SetXRange(35, 85)
+		series.SetXAxisZoomFactor(2)
+		if x := series.(interface{ MapItoX(int) float64 }).MapItoX(0); x != 35 {
+			t.Errorf("%T: expected x 35 in the first column, got %v", series, x)
+		}
+		if i := series.MapXtoI(45); i != 5 {
+			t.Errorf("%T: expected x 45 in column 5, got %d", series, i)
+		}
+	}
+}
+
 func TestOverlayPlot_LayoutAndOverlays(t *testing.T) {
 	plot := NewOverlayPlot()
 	plot.SetRect(0, 0, 40, 20)

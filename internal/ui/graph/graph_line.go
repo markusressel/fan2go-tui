@@ -187,7 +187,7 @@ func (l *GraphLine) GetXMin() *float64 {
 }
 
 func (l *GraphLine) SetXRange(xMin, xMax float64) {
-	l.xAxisShift = -1 * xMin
+	l.xAxisShift = xMin
 	l.xMax = &xMax
 }
 

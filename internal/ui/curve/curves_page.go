@@ -151,7 +151,7 @@ func (c *CurvesPage) Refresh() error {
 			curveListItemComponent.SetCurve(curveState)
 			curveListItemsComponents = append(curveListItemsComponents, curveListItemComponent)
 		} else {
-			curveListItemComponent = NewCurveListItemComponent(c.application, curveState, c.onOpenSensor, c.onOpenCurve)
+			curveListItemComponent = NewCurveListItemComponent(c.application, curveState, c.store, c.onOpenSensor, c.onOpenCurve)
 			curveListItemComponent.SetCurve(curveState)
 			c.curveListItemComponents[cId] = curveListItemComponent
 			curveListItemsComponents = append(curveListItemsComponents, curveListItemComponent)
