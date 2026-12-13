@@ -2,6 +2,7 @@ package txwidgets
 
 import (
 	"fan2go-tui/internal/client"
+	uiutil "fan2go-tui/internal/ui/util"
 	"fmt"
 	"maps"
 	"sort"
@@ -290,9 +291,10 @@ func sortedCurveSteps(values map[int]float64) []ConfigInfoField {
 
 	fields := make([]ConfigInfoField, 0, len(keys))
 	for _, key := range keys {
+		// the value in percent, see uiutil.CurvePercent, and as in the config
 		fields = append(fields, ConfigInfoField{
 			Label: fmt.Sprintf("Step %d", key),
-			Value: floatText(values[key]),
+			Value: fmt.Sprintf("%.0f %% (%s)", uiutil.CurvePercent(values[key]), strconv.FormatFloat(values[key], 'f', -1, 64)),
 		})
 	}
 	return fields

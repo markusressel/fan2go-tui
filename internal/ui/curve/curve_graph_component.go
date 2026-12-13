@@ -5,6 +5,7 @@ import (
 	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/ui/graph"
 	"fan2go-tui/internal/ui/theme"
+	uiutil "fan2go-tui/internal/ui/util"
 
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
@@ -50,9 +51,10 @@ func NewCurveGraphComponent(application *tview.Application, curveState *state.Cu
 
 	seriesValueProvider := graph.NewRoundedSliceSeriesValueProvider(values)
 	line := graph.NewGraphLineFromSeriesValueProvider("Curve", seriesValueProvider)
-	graphComponent.AddSeries(line, graph.WithLegend(graph.NewGraphSeriesLegend("Value")))
+	graphComponent.AddSeries(line, graph.WithLegend(graph.NewGraphSeriesLegend("Value").WithUnit("%")))
 
-	graphComponent.SetYRange(0, 255)
+	// in percent, see uiutil.CurvePercent
+	graphComponent.SetYRange(0, 100)
 
 	c.graphComponent = graphComponent
 
@@ -87,6 +89,9 @@ func (c *CurveGraphComponent) refresh() {
 	if bufferSize > 0 {
 		// one column per bucket of graph.Zoom
 		*c.values = c.CurveState.History.Buckets(graph.Zoom(), bufferSize)
+		for i, value := range *c.values {
+			(*c.values)[i] = uiutil.CurvePercent(value)
+		}
 	}
 
 	component.Refresh()

@@ -5,22 +5,15 @@ import (
 	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/ui/graph"
 	"fan2go-tui/internal/ui/theme"
+	uiutil "fan2go-tui/internal/ui/util"
 	"fmt"
 	"maps"
 	"math"
 	"slices"
-	"strconv"
 
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
 )
-
-// curvePercent returns a curve value (0..255) in percent. fan2go maps 255 to the maxPwm of each fan that uses the curve
-// (and values from 1 to minPwm), so a curve value isn't a PWM value. A percentage of the range of the fans is right for
-// every fan, whatever its minPwm, maxPwm and pwmMap.
-func curvePercent(value float64) float64 {
-	return value / 255 * 100
-}
 
 // curveShapeMinMargin is the smallest margin in °C left and right of the steps, so the graph shows that the value
 // stays at the first and last step outside them.
@@ -62,11 +55,7 @@ func NewCurveShapeComponent(application *tview.Application, curveState *state.Cu
 		WithOverlays(
 			// The steps come first, so the current value is drawn on top of them.
 			graph.Points(c.stepPoints).WithColor(theme.Colors.Graph.CurveStep),
-			graph.NewYAxisValueLabelOverlay(c.currentPercent, func(v float64) string {
-				return strconv.Itoa(int(math.Round(v)))
-			}).
-				WithTextColor(theme.Colors.Graph.YAxisValueLabelText).
-				WithBackgroundColor(theme.Colors.Graph.YAxisValueLabelBackground),
+			newCurrentCurveYAxisLabelOverlay(c.getCurve),
 			graph.Marker(c.currentPoint).WithColor(theme.Colors.Graph.CurrentCurveMarker),
 		)
 
@@ -116,22 +105,16 @@ func (c *CurveShapeComponent) currentPoint() graph.XY {
 	temperature, value := c.current()
 	// currentPoint keeps the marker inside the graph: outside the range the value stays at the first or last step,
 	// so the clamped point is still on the line.
-	return graph.XY{X: math.Min(math.Max(temperature, c.minX), c.maxX), Y: curvePercent(value)}
+	return graph.XY{X: math.Min(math.Max(temperature, c.minX), c.maxX), Y: uiutil.CurvePercent(value)}
 }
 
-// currentPercent returns the current value of the curve in percent, NaN if not known.
-func (c *CurveShapeComponent) currentPercent() float64 {
-	_, value := c.current()
-	return curvePercent(value)
-}
-
-// getCurrentText returns the current temperature and the value in percent, see curvePercent.
+// getCurrentText returns the current temperature and the value in percent, see uiutil.CurvePercent.
 func (c *CurveShapeComponent) getCurrentText() string {
 	temperature, value := c.current()
 	if math.IsNaN(temperature) || math.IsNaN(value) {
 		return ""
 	}
-	return fmt.Sprintf("%.1f °C → %.0f %%", temperature, curvePercent(value))
+	return fmt.Sprintf("%.1f °C → %.0f %%", temperature, uiutil.CurvePercent(value))
 }
 
 // linearCurveSteps returns the steps of a linear curve, or without steps the min and max temperature at 0 and 255 like
@@ -150,7 +133,7 @@ func (c *CurveShapeComponent) stepPoints() []graph.LabeledXY {
 	temperatures := slices.Sorted(maps.Keys(steps))
 	points := make([]graph.LabeledXY, 0, len(temperatures))
 	for _, temperature := range temperatures {
-		percent := curvePercent(steps[temperature])
+		percent := uiutil.CurvePercent(steps[temperature])
 		points = append(points, graph.LabeledXY{
 			XY:    graph.XY{X: float64(temperature), Y: percent},
 			Label: fmt.Sprintf("%d°/%.0f%%", temperature, percent),
@@ -181,7 +164,7 @@ func (c *CurveShapeComponent) refresh() {
 	c.minX, c.maxX = minX, maxX
 	percents := make(map[int]float64, len(points))
 	for temperature, value := range points {
-		percents[temperature] = curvePercent(value)
+		percents[temperature] = uiutil.CurvePercent(value)
 	}
 	c.seriesValueProvider.SetValues(percents)
 	c.graphComponent.SetXRange(minX, maxX)
