@@ -4,6 +4,7 @@ import (
 	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/ui/txwidgets"
 	uiutil "fan2go-tui/internal/ui/util"
+	"slices"
 
 	"github.com/rivo/tview"
 )
@@ -12,7 +13,7 @@ type CurveListItemComponent struct {
 	application *tview.Application
 
 	CurveState *state.CurveState
-	// store holds the state of the sensor of a linear curve.
+	// store holds the state of the sensor of a linear curve and of the inputs of a function curve.
 	store *state.Store
 
 	layout *tview.Flex
@@ -24,7 +25,9 @@ type CurveListItemComponent struct {
 	curveGraphComponent *CurveGraphComponent
 	// curveShapeComponent is nil for a curve without a linear config.
 	curveShapeComponent *CurveShapeComponent
-	curveShapeSpacer    *tview.Box
+	// functionComponent is nil for a curve without a function config.
+	functionComponent *FunctionCurveComponent
+	curveShapeSpacer  *tview.Box
 }
 
 func NewCurveListItemComponent(application *tview.Application, curveState *state.CurveState, store *state.Store, onOpenSensor func(sensorID string), onOpenCurve func(curveID string), onOpenFan func(fanID string)) *CurveListItemComponent {
@@ -71,28 +74,51 @@ func (c *CurveListItemComponent) createLayout(onOpenSensor func(sensorID string)
 	return rootLayout
 }
 
-// ensureShapeComponent shows the shape of the curve next to its graph if the curve has a linear config, as the config
-// can change when the daemon reloads it.
+// ensureShapeComponent shows the shape of the curve next to its graph if the curve has a linear config, or its inputs
+// if it has a function config, as the config can change when the daemon reloads it.
 func (c *CurveListItemComponent) ensureShapeComponent() {
-	linear := c.CurveState.Curve.Config.Linear
-	if linear == nil {
-		if c.curveShapeComponent != nil {
-			c.graphHostLayout.RemoveItem(c.curveShapeSpacer)
-			c.graphHostLayout.RemoveItem(c.curveShapeComponent.GetLayout())
-			c.curveShapeComponent = nil
-		}
-		return
+	config := c.CurveState.Curve.Config
+	if c.curveShapeComponent != nil && config.Linear == nil {
+		c.removeSideComponent(c.curveShapeComponent.GetLayout())
+		c.curveShapeComponent = nil
+	}
+	// The overlays of a function component are made for its inputs, so other inputs need a new one.
+	if c.functionComponent != nil && (config.Function == nil || !slices.Equal(c.functionComponent.InputIDs, config.Function.Curves)) {
+		c.removeSideComponent(c.functionComponent.GetLayout())
+		c.functionComponent = nil
 	}
 
-	sensorState := c.store.GetSensorState(linear.Sensor)
-	if c.curveShapeComponent != nil {
-		c.curveShapeComponent.SetCurve(c.CurveState, sensorState)
-		return
+	switch {
+	case config.Linear != nil:
+		sensorState := c.store.GetSensorState(config.Linear.Sensor)
+		if c.curveShapeComponent != nil {
+			c.curveShapeComponent.SetCurve(c.CurveState, sensorState)
+			return
+		}
+		c.curveShapeComponent = NewCurveShapeComponent(c.application, c.CurveState, sensorState)
+		c.addSideComponent(c.curveShapeComponent.GetLayout())
+	case config.Function != nil:
+		if c.functionComponent != nil {
+			c.functionComponent.SetCurve(c.CurveState)
+			return
+		}
+		c.functionComponent = NewFunctionCurveComponent(c.application, c.CurveState, c.store)
+		c.addSideComponent(c.functionComponent.GetLayout())
 	}
-	c.curveShapeComponent = NewCurveShapeComponent(c.application, c.CurveState, sensorState)
-	c.curveShapeSpacer = tview.NewBox()
+}
+
+// addSideComponent shows layout right of the graph of the curve.
+func (c *CurveListItemComponent) addSideComponent(layout tview.Primitive) {
+	if c.curveShapeSpacer == nil {
+		c.curveShapeSpacer = tview.NewBox()
+	}
 	c.graphHostLayout.AddItem(c.curveShapeSpacer, 1, 0, false)
-	c.graphHostLayout.AddItem(c.curveShapeComponent.GetLayout(), 0, 1, false)
+	c.graphHostLayout.AddItem(layout, 0, 1, false)
+}
+
+func (c *CurveListItemComponent) removeSideComponent(layout tview.Primitive) {
+	c.graphHostLayout.RemoveItem(c.curveShapeSpacer)
+	c.graphHostLayout.RemoveItem(layout)
 }
 
 func (c *CurveListItemComponent) GetLayout() *tview.Flex {
@@ -109,9 +135,15 @@ func (c *CurveListItemComponent) SetCurve(curveState *state.CurveState, usedBy [
 func (c *CurveListItemComponent) refresh() {
 	c.refreshWindowTitle()
 	c.curveInfoComponent.SetWarnings(c.CurveState.Warnings)
-	c.curveInfoComponent.SetCurve(c.CurveState.Curve)
 	c.curveGraphComponent.SetCurve(c.CurveState)
+	// The function component makes the bars the info pane shows, so it is refreshed first.
 	c.ensureShapeComponent()
+	var bars functionBars
+	if c.functionComponent != nil {
+		bars = c.functionComponent.Bars()
+	}
+	c.curveInfoComponent.SetFunctionBars(bars)
+	c.curveInfoComponent.SetCurve(c.CurveState.Curve)
 }
 
 func (c *CurveListItemComponent) ScrollHorizontal(delta int) {

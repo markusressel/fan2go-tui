@@ -460,6 +460,7 @@ func functionCurveFields(curves []string) []ConfigInfoField {
 		fields = append(fields, ConfigInfoField{
 			Label: label,
 			Value: fmt.Sprintf("- %s", curve),
+			Ref:   curve,
 		})
 	}
 	return fields

@@ -91,14 +91,15 @@ func (c *CurveShapeComponent) getCurve() *client.Curve {
 
 // current returns the temperature of the sensor in °C and the value of the curve, NaN if not known.
 func (c *CurveShapeComponent) current() (temperature float64, value float64) {
-	temperature, value = math.NaN(), math.NaN()
-	if c.SensorState != nil && c.SensorState.Sensor.Value != nil {
-		temperature = *c.SensorState.Sensor.Value / 1000
+	return sensorTemperature(c.SensorState), curveValue(c.CurveState)
+}
+
+// sensorTemperature returns the temperature of the sensor in °C, NaN if not known.
+func sensorTemperature(sensorState *state.SensorState) float64 {
+	if sensorState == nil || sensorState.Sensor.Value == nil {
+		return math.NaN()
 	}
-	if curveValue := c.CurveState.Curve.Value; curveValue != nil {
-		value = *curveValue
-	}
-	return temperature, value
+	return *sensorState.Sensor.Value / 1000
 }
 
 func (c *CurveShapeComponent) currentPoint() graph.XY {

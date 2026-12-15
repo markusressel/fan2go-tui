@@ -123,6 +123,10 @@ func TestCurvesPage_ShowsShapeOfLinearCurves(t *testing.T) {
 			if hasShape := item.curveShapeComponent != nil; hasShape != linear {
 				t.Errorf("%s: expected shape graph %v, got %v", id, linear, hasShape)
 			}
+			function := id == "case-function-curve"
+			if hasInputs := item.functionComponent != nil; hasInputs != function {
+				t.Errorf("%s: expected inputs graph %v, got %v", id, function, hasInputs)
+			}
 		}
 	})
 

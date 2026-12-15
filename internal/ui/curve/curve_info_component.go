@@ -17,6 +17,8 @@ type CurveInfoComponent struct {
 	Warnings []apiv1.WarningEntry
 	// UsedBy are the fans that follow the curve and the function curves that take it as input, shown below the config, see SetUsedBy
 	UsedBy []txwidgets.ConfigInfoField
+	// FunctionBars are shown after the function and the inputs of a function curve, see SetFunctionBars
+	FunctionBars functionBars
 
 	layout *tview.Flex
 
@@ -95,6 +97,11 @@ func (c *CurveInfoComponent) SetWarnings(warnings []apiv1.WarningEntry) {
 	c.Warnings = warnings
 }
 
+// SetFunctionBars sets the bars of the inputs of a function curve, shown from the next SetCurve on.
+func (c *CurveInfoComponent) SetFunctionBars(bars functionBars) {
+	c.FunctionBars = bars
+}
+
 // SetUsedBy sets the fans and curves that use the curve (see txwidgets.CurveUsers), shown from the next SetCurve on.
 func (c *CurveInfoComponent) SetUsedBy(usedBy []txwidgets.ConfigInfoField) {
 	c.UsedBy = usedBy
@@ -127,7 +134,25 @@ func (c *CurveInfoComponent) refresh() {
 	c.showWarnings(c.Warnings)
 
 	config := c.Curve.Config
-	c.configComponent.SetSections(append(txwidgets.CurveConfigSections(config), txwidgets.UsedBySections(c.UsedBy)...))
+	sections := txwidgets.CurveConfigSections(config)
+	if config.Function != nil {
+		c.addFunctionBars(sections)
+	}
+	c.configComponent.SetSections(append(sections, txwidgets.UsedBySections(c.UsedBy)...))
+}
+
+// addFunctionBars shows the value of the function curve after its function, and each input as a bar with its value.
+func (c *CurveInfoComponent) addFunctionBars(sections []txwidgets.ConfigInfoSection) {
+	for _, section := range sections {
+		for i, field := range section.Fields {
+			if field.Label == "Function" {
+				section.Fields[i].Suffix = c.FunctionBars.result
+			} else if input, ok := c.FunctionBars.inputs[field.Ref]; ok {
+				section.Fields[i].Bar = input.bar
+				section.Fields[i].Suffix = input.value
+			}
+		}
+	}
 }
 
 func (c *CurveInfoComponent) ScrollHorizontal(delta int) {
