@@ -39,12 +39,8 @@ func NewFanRpmCurveComponent(application *tview.Application, fanState *state.Fan
 	if fanState != nil {
 		fan = fanState.Fan
 	}
-	fanCurveData := map[int]float64{}
-	if fan != nil && fan.FanCurveData != nil {
-		fanCurveData = fan.FanCurveData
-	}
 
-	seriesValueProvider := graph.NewDiscreteIntSeriesValueProvider(fanCurveData)
+	seriesValueProvider := graph.NewDiscreteIntSeriesValueProvider(nil)
 	rpmGraphLine := graph.NewGraphLineFromSeriesValueProvider("RPM", seriesValueProvider)
 
 	c := &FanRpmCurveComponent{
@@ -53,6 +49,7 @@ func NewFanRpmCurveComponent(application *tview.Application, fanState *state.Fan
 		FanState:            fanState,
 		seriesValueProvider: seriesValueProvider,
 	}
+	c.syncCurveData()
 
 	graphConfig := graph.NewGraphComponentConfig().
 		WithPlotColors(theme.Colors.Graph.Rpm, theme.Colors.Graph.Pwm).
@@ -79,12 +76,20 @@ func NewFanRpmCurveComponent(application *tview.Application, fanState *state.Fan
 					if fan == nil {
 						return graph.XY{X: math.NaN(), Y: math.NaN()}
 					}
-					return graph.XY{X: intOrNaN(fan.CurvePwm()), Y: intOrNaN(fan.Rpm)}
+					return graph.XY{X: intOrNaN(fan.CurvePwm()), Y: intOrNaN(fan.EstimatedRpm())}
 				},
 			).WithColor(theme.Colors.Graph.CurrentRpmMarker),
 			graph.Trail(c.getHistory).
 				WithColor(theme.Colors.Graph.CurrentPwmLine).
 				WithMaxPoints(fanRpmCurveTrailHistorySize),
+			graph.Text(func() string {
+				if fan := c.Fan; fan != nil {
+					if _, simulated := fan.RpmCurve(); simulated {
+						return "Simulated"
+					}
+				}
+				return ""
+			}),
 		)
 
 	graphComponent := graph.NewGraphComponent(
@@ -160,11 +165,10 @@ func (c *FanRpmCurveComponent) syncCurveData() {
 		return
 	}
 
-	curveData := map[int]float64{}
-	if c.Fan != nil && c.Fan.FanCurveData != nil {
-		curveData = c.Fan.FanCurveData
+	var curveData map[int]float64
+	if c.Fan != nil {
+		curveData, _ = c.Fan.RpmCurve()
 	}
-
 	c.seriesValueProvider.SetValues(curveData)
 }
 
