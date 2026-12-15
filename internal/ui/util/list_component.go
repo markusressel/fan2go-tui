@@ -152,7 +152,6 @@ func (c *ListComponent[T]) SetDirection(direction int) {
 
 func (c *ListComponent[T]) updateLayout() {
 	c.updateLayoutInternal()
-	c.application.ForceDraw()
 }
 
 func (c *ListComponent[T]) updateLayoutInternal() {
@@ -200,7 +199,6 @@ func (c *ListComponent[T]) SetData(entries []*T) {
 			c.selectedIndex = slices.Index(entries, selectedEntryBefore)
 			c.scrollTo(selectedEntryBefore)
 		}
-		c.application.ForceDraw()
 		return
 	}
 
@@ -211,7 +209,6 @@ func (c *ListComponent[T]) SetData(entries []*T) {
 			c.selectedIndex = 0
 			c.scrollTo(entries[0])
 		}
-		c.application.ForceDraw()
 		return
 	}
 
@@ -220,7 +217,6 @@ func (c *ListComponent[T]) SetData(entries []*T) {
 	} else {
 		c.scrollTo(entries[c.selectedIndex])
 	}
-	c.application.ForceDraw()
 }
 
 func (c *ListComponent[T]) SortBy(inverted bool) {

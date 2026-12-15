@@ -171,7 +171,6 @@ func (applicationHeader *ApplicationHeaderComponent) SetConnectionStatus(connect
 			applicationHeader.lastStatus = status_message.NewErrorStatusMessage(message)
 		}
 	}
-	applicationHeader.application.ForceDraw()
 }
 
 // SetWarningCount shows the number of warnings of the daemon (of all fans, sensors and curves) as a badge. The badge
@@ -211,7 +210,6 @@ func (applicationHeader *ApplicationHeaderComponent) SetStatus(status *status_me
 		return
 	}
 	applicationHeader.statusTextView.SetText(status.Message).SetTextColor(status.Color)
-	applicationHeader.application.ForceDraw()
 	if status.Duration > 0 {
 		go func() {
 			time.Sleep(status.Duration)
@@ -235,7 +233,6 @@ func (applicationHeader *ApplicationHeaderComponent) ResetStatus() {
 	} else {
 		applicationHeader.statusTextView.SetText("").SetTextColor(tcell.ColorWhite)
 	}
-	applicationHeader.application.ForceDraw()
 }
 
 func (applicationHeader *ApplicationHeaderComponent) SetPage(page Page) {
