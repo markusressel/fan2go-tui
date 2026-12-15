@@ -104,8 +104,6 @@ func (c *ScrollbarComponent) UpdateLayout() {
 	c.updateTopEndText()
 	c.updateScrollbar()
 	c.updateBottomEndText()
-
-	c.application.ForceDraw()
 }
 
 func (c *ScrollbarComponent) SetOrientation(orientation ScrollBarOrientation) {

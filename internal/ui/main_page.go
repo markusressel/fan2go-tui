@@ -138,7 +138,6 @@ func (mainPage *MainPage) Refresh() {
 	mainPage.refreshMutex.Lock()
 	defer mainPage.refreshMutex.Unlock()
 
-	defer mainPage.application.ForceDraw()
 	mainPage.UpdateHeader()
 
 	currentPage := mainPage.GetCurrentPage()
