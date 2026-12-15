@@ -2,6 +2,7 @@ package txwidgets
 
 import (
 	"fan2go-tui/internal/client"
+	"fan2go-tui/internal/ui/theme"
 	"strings"
 	"testing"
 	"time"
@@ -214,5 +215,25 @@ func TestSensorConfigSections(t *testing.T) {
 	s3 := SensorConfigSections(diskCfg)
 	if len(s3) == 0 {
 		t.Fatalf("expected sections for disk sensor")
+	}
+}
+
+// The bar is filled to the percent of the width of the text; the text on the filled part is inverted.
+func TestBarText(t *testing.T) {
+	color := tcell.ColorBlue
+	filled := "[" + hexColor(theme.Colors.ConfigInfoComponent.BarText) + ":" + hexColor(color) + "]"
+	rest := "[" + hexColor(color) + ":-]"
+	tests := map[float64][2]string{
+		0:   {"", "- cpu_curve"},
+		50:  {"- cpu_", "curve"},
+		100: {"- cpu_curve", ""},
+		120: {"- cpu_curve", ""},
+		-10: {"", "- cpu_curve"},
+	}
+	for percent, cells := range tests {
+		expected := filled + cells[0] + rest + cells[1] + "[-:-]"
+		if bar := barText("- cpu_curve", ConfigInfoBar{Percent: percent, Color: color}); bar != expected {
+			t.Errorf("%v %%: expected %q, got %q", percent, expected, bar)
+		}
 	}
 }

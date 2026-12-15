@@ -9,6 +9,7 @@ import (
 	"fan2go-tui/internal/ui/graph"
 	"fan2go-tui/internal/ui/shortcut_helper"
 	"fan2go-tui/internal/ui/status_message"
+	"fan2go-tui/internal/ui/txwidgets"
 	"fan2go-tui/internal/ui/util"
 	"fan2go-tui/internal/uistate"
 	"fmt"
@@ -33,6 +34,7 @@ func CreateUi(ctx context.Context, fullscreen bool) *tview.Application {
 // createUi creates the application, see CreateUi, and returns its main page as well (for tests).
 func createUi(ctx context.Context, fullscreen bool) (*tview.Application, *MainPage) {
 	shortcut_helper.InitShortcutVisibility()
+	txwidgets.InitSectionCollapse()
 	application := tview.NewApplication()
 	application.EnableMouse(true)
 
@@ -111,6 +113,10 @@ func createUi(ctx context.Context, fullscreen bool) (*tview.Application, *MainPa
 			event.Key() == tcell.KeyF1 {
 			shortcut_helper.ToggleShortcuts()
 			mainPage.header.UpdateShortcutHint()
+			return nil
+		} else if event.Key() == tcell.KeyRune && event.Rune() == 'c' && !util.IsTextInputActive(application.GetFocus()) {
+			txwidgets.ToggleSectionCollapse()
+			mainPage.Refresh()
 			return nil
 		} else if event.Rune() == '+' {
 			changeZoom(mainPage, graph.ZoomIn)

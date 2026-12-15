@@ -12,6 +12,10 @@ func Span(color tcell.Color, format string, args ...any) string {
 }
 
 func ColorTag(color tcell.Color) string {
+	return "[" + hexColor(color) + "]"
+}
+
+func hexColor(color tcell.Color) string {
 	r, g, b := color.RGB()
-	return fmt.Sprintf("[#%02x%02x%02x]", uint8(r), uint8(g), uint8(b))
+	return fmt.Sprintf("#%02x%02x%02x", uint8(r), uint8(g), uint8(b))
 }

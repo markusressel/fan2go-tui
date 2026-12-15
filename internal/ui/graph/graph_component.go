@@ -689,6 +689,11 @@ func (c *GraphComponent) SetYAxisShift(yAxisShift float64) {
 	c.Refresh()
 }
 
+// SetPlotColors sets the colors of the series, used from the next Refresh on.
+func (c *GraphComponent) SetPlotColors(colors []tcell.Color) {
+	c.config.PlotColors = colors
+}
+
 func (c *GraphComponent) GetPlotRect() (int, int, int, int) {
 	return c.plotLayout.GetPlotRect()
 }

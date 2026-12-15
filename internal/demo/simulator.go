@@ -387,9 +387,8 @@ func (s *Simulator) Tick(dt float64) {
 	}
 	s.curves["gpu-stepped-curve"].Value = floatPtr(math.Round(gpuCurveVal*10) / 10)
 
-	// 3. case-function-curve: max(cpuCurve, gpuCurve) * 0.85
-	caseCurveVal := math.Max(cpuCurveVal, gpuCurveVal) * 0.85
-	caseCurveVal = math.Max(40.0, math.Min(255.0, caseCurveVal))
+	// 3. case-function-curve: the maximum of its curves, like fan2go
+	caseCurveVal := math.Max(cpuCurveVal, gpuCurveVal)
 	s.curves["case-function-curve"].Value = floatPtr(math.Round(caseCurveVal*10) / 10)
 
 	// 4. exhaust-pid-curve: PID on caseTemp with setpoint 32.0

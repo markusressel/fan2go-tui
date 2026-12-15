@@ -4,6 +4,7 @@ import (
 	"fan2go-tui/internal/client"
 	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/ui/shortcut_helper"
+	"fan2go-tui/internal/ui/txwidgets"
 	"fan2go-tui/internal/ui/util"
 	"fan2go-tui/internal/uistate"
 	"sort"
@@ -36,14 +37,16 @@ type SensorsPage struct {
 	selection *util.ListSelection[SensorListItemComponent]
 
 	sensorListItemComponents map[string]*SensorListItemComponent
+	onOpenCurve              func(curveID string)
 }
 
-func NewSensorsPage(application *tview.Application, store *state.Store) SensorsPage {
+func NewSensorsPage(application *tview.Application, store *state.Store, onOpenCurve func(curveID string)) SensorsPage {
 
 	sensorsPage := SensorsPage{
 		application:              application,
 		store:                    store,
 		sensorListItemComponents: map[string]*SensorListItemComponent{},
+		onOpenCurve:              onOpenCurve,
 	}
 
 	sensorsPage.layout = sensorsPage.createLayout()
@@ -122,6 +125,8 @@ func (c *SensorsPage) GetLayout() *tview.Flex {
 func (c *SensorsPage) Refresh() error {
 	sensors := c.store.GetSensors()
 	sensorIds := c.getSensorIds(sensors)
+	// curves are read once for the Used by sections of all sensors.
+	curves := c.store.GetCurves()
 
 	var sensorListItemsComponents []*SensorListItemComponent
 
@@ -141,14 +146,15 @@ func (c *SensorsPage) Refresh() error {
 			// removed by the data source since the list was read, e.g. by a snapshot after a config reload
 			continue
 		}
+		usedBy := txwidgets.SensorUsers(sId, curves)
 		sensorListItemComponent, ok := c.sensorListItemComponents[sId]
 		if ok {
-			sensorListItemComponent.SetSensor(sensorState)
+			sensorListItemComponent.SetSensor(sensorState, usedBy)
 			sensorListItemsComponents = append(sensorListItemsComponents, sensorListItemComponent)
 		} else {
-			sensorListItemComponent = NewSensorListItemComponent(c.application, sensorState)
+			sensorListItemComponent = NewSensorListItemComponent(c.application, sensorState, c.onOpenCurve)
 			c.sensorListItemComponents[sId] = sensorListItemComponent
-			sensorListItemComponent.SetSensor(sensorState)
+			sensorListItemComponent.SetSensor(sensorState, usedBy)
 			sensorListItemsComponents = append(sensorListItemsComponents, sensorListItemComponent)
 		}
 	}

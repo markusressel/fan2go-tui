@@ -14,17 +14,21 @@ type SensorInfoComponent struct {
 	Sensor *client.Sensor
 	// Warnings are shown above the config, see SetWarnings
 	Warnings []apiv1.WarningEntry
+	// UsedBy are the curves that read the sensor, shown below the config, see SetUsedBy
+	UsedBy []txwidgets.ConfigInfoField
 
 	layout *tview.Flex
 
 	warningsComponent *txwidgets.WarningsComponent
 	configComponent   *txwidgets.ConfigInfoComponent
+	onOpenCurve       func(curveID string)
 }
 
-func NewSensorInfoComponent(application *tview.Application, sensor *client.Sensor) *SensorInfoComponent {
+func NewSensorInfoComponent(application *tview.Application, sensor *client.Sensor, onOpenCurve func(curveID string)) *SensorInfoComponent {
 	c := &SensorInfoComponent{
 		application: application,
 		Sensor:      sensor,
+		onOpenCurve: onOpenCurve,
 	}
 
 	c.layout = c.createLayout()
@@ -40,6 +44,14 @@ func (c *SensorInfoComponent) createLayout() *tview.Flex {
 	layout.AddItem(c.warningsComponent.GetPrimitive(), 0, 0, false)
 
 	configComponent := txwidgets.NewConfigInfoComponent()
+	configComponent.SetFieldClickablePredicate(func(sectionTitle, label, value string) bool {
+		return sectionTitle == txwidgets.UsedBySectionTitle
+	})
+	configComponent.SetFieldClickHandler(func(sectionTitle, label, value string) {
+		if c.onOpenCurve != nil {
+			c.onOpenCurve(label)
+		}
+	})
 	layout.AddItem(configComponent.GetPrimitive(), 0, 1, false)
 	c.configComponent = configComponent
 
@@ -60,6 +72,11 @@ func (c *SensorInfoComponent) SetWarnings(warnings []apiv1.WarningEntry) {
 	c.Warnings = warnings
 }
 
+// SetUsedBy sets the curves that read the sensor (see txwidgets.SensorUsers), shown from the next SetSensor on.
+func (c *SensorInfoComponent) SetUsedBy(usedBy []txwidgets.ConfigInfoField) {
+	c.UsedBy = usedBy
+}
+
 func (c *SensorInfoComponent) refresh() {
 	if c.Sensor == nil {
 		c.showWarnings(nil)
@@ -70,7 +87,7 @@ func (c *SensorInfoComponent) refresh() {
 	c.showWarnings(c.Warnings)
 
 	config := c.Sensor.Config
-	c.configComponent.SetSections(txwidgets.SensorConfigSections(config))
+	c.configComponent.SetSections(append(txwidgets.SensorConfigSections(config), txwidgets.UsedBySections(c.UsedBy)...))
 }
 
 func (c *SensorInfoComponent) ScrollHorizontal(delta int) {

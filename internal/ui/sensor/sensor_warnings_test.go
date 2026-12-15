@@ -17,7 +17,7 @@ func TestSensorListItemComponentShowsWarnings(t *testing.T) {
 	c := NewSensorListItemComponent(app, &state.SensorState{
 		Sensor:   &client.Sensor{Config: client.SensorConfig{ID: "sensor-1"}},
 		Warnings: warnings,
-	})
+	}, nil)
 
 	if title := c.window.GetTitle(); title != " ⚠ sensor-1 " {
 		t.Errorf("expected the marked title, got %q", title)
@@ -26,7 +26,7 @@ func TestSensorListItemComponentShowsWarnings(t *testing.T) {
 		t.Errorf("expected the warning in the info panel, got %q", text)
 	}
 
-	c.SetSensor(&state.SensorState{Sensor: &client.Sensor{Config: client.SensorConfig{ID: "sensor-1"}}})
+	c.SetSensor(&state.SensorState{Sensor: &client.Sensor{Config: client.SensorConfig{ID: "sensor-1"}}}, nil)
 
 	if title := c.window.GetTitle(); title != " sensor-1 " {
 		t.Errorf("expected the plain title, got %q", title)

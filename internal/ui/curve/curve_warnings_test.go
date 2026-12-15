@@ -17,7 +17,7 @@ func TestCurveListItemComponentShowsWarnings(t *testing.T) {
 	c := NewCurveListItemComponent(app, &state.CurveState{
 		Curve:    &client.Curve{Config: client.CurveConfig{ID: "curve-1"}},
 		Warnings: warnings,
-	}, state.NewStore(), nil, nil)
+	}, state.NewStore(), nil, nil, nil)
 
 	if title := c.window.GetTitle(); title != " ⚠ curve-1 " {
 		t.Errorf("expected the marked title, got %q", title)
@@ -26,7 +26,7 @@ func TestCurveListItemComponentShowsWarnings(t *testing.T) {
 		t.Errorf("expected the warning in the info panel, got %q", text)
 	}
 
-	c.SetCurve(&state.CurveState{Curve: &client.Curve{Config: client.CurveConfig{ID: "curve-1"}}})
+	c.SetCurve(&state.CurveState{Curve: &client.Curve{Config: client.CurveConfig{ID: "curve-1"}}}, nil)
 
 	if title := c.window.GetTitle(); title != " curve-1 " {
 		t.Errorf("expected the plain title, got %q", title)

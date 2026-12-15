@@ -80,6 +80,8 @@ type ConfigInfoComponentColors struct {
 	ValueBool          tcell.Color
 	ValuePath          tcell.Color
 	ValueSpecial       tcell.Color
+	// BarText is the color of the text on the filled part of a value shown as a bar, see txwidgets.ConfigInfoBar.
+	BarText tcell.Color
 }
 
 type GraphsColors struct {
@@ -106,6 +108,10 @@ type GraphsColors struct {
 	CurrentCurveMarker tcell.Color
 	// CurveStep is the color of the steps of a linear curve and their labels on its shape.
 	CurveStep tcell.Color
+	// CurveInputs are the colors of the input curves of a function curve, used in turn.
+	CurveInputs []tcell.Color
+	// CurveInputAtMin is the color of an input curve of a function curve while it is at its lowest step.
+	CurveInputAtMin tcell.Color
 
 	// Sensor
 	Sensor    tcell.Color

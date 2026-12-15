@@ -87,8 +87,8 @@ func (mainPage *MainPage) createLayout() *tview.Flex {
 
 	//graphTestPage := graph_test.NewGraphTestPage(mainPage.application)
 	fansPage := fan.NewFansPage(mainPage.application, mainPage.store, mainPage.OpenCurveByID)
-	curvesPage := curve.NewCurvesPage(mainPage.application, mainPage.store, mainPage.OpenSensorByID, mainPage.OpenCurveByID)
-	sensorsPage := sensor.NewSensorsPage(mainPage.application, mainPage.store)
+	curvesPage := curve.NewCurvesPage(mainPage.application, mainPage.store, mainPage.OpenSensorByID, mainPage.OpenCurveByID, mainPage.OpenFanByID)
+	sensorsPage := sensor.NewSensorsPage(mainPage.application, mainPage.store, mainPage.OpenCurveByID)
 
 	//mainPage.AddPage(GraphTestPage, &graphTestPage, true)
 	mainPage.AddPage(FansPage, &fansPage)
@@ -199,6 +199,16 @@ func (mainPage *MainPage) NextPage() {
 	mainPage.SetPage(keys[nextIndex])
 }
 
+func (mainPage *MainPage) OpenFanByID(fanID string) {
+	mainPage.SetPage(FansPage)
+
+	pagesPage, _ := mainPage.pagesMap.Get(FansPage)
+	fanSelectablePage, ok := pagesPage.(interface{ SelectFanByID(fanID string) bool })
+	if ok {
+		fanSelectablePage.SelectFanByID(fanID)
+	}
+}
+
 func (mainPage *MainPage) OpenCurveByID(curveID string) {
 	mainPage.SetPage(CurvesPage)
 
@@ -251,6 +261,7 @@ func (mainPage *MainPage) updateShortcutMap() {
 
 		globalShortcutMapEntries := []shortcut_helper.ShortcutEntry{
 			{KeyCombo: []string{"+", "-"}, Name: "Zoom graphs", Group: shortcut_helper.GroupView},
+			{KeyCombo: []string{"c"}, Name: "Collapse source and sanity check", Group: shortcut_helper.GroupView},
 			{KeyCombo: []string{"1", "2", "3"}, Name: "Switch page", Group: shortcut_helper.GroupNavigation},
 			{KeyCombo: []string{shortcut_helper.KeyTab, shortcut_helper.Shift(shortcut_helper.KeyTab)}, Name: "Cycle page", Group: shortcut_helper.GroupNavigation},
 			shortcut_helper.ShortcutHide,

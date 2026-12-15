@@ -3,6 +3,7 @@ package txwidgets
 import (
 	"fan2go-tui/internal/ui/theme"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,6 +26,20 @@ const (
 type ConfigInfoField struct {
 	Label string
 	Value string
+	// Ref is the ID of the item the value refers to, e.g. an input curve of a function curve, empty if none.
+	Ref string
+	// Suffix is shown after the value, outside its link, as text with color tags (see Span). The values of a section
+	// with suffixes are padded to the same width, so the suffixes line up.
+	Suffix string
+	// Bar shows the value as a bar, nil to show it as text.
+	Bar *ConfigInfoBar
+}
+
+// ConfigInfoBar shows a value as a bar over the width of the values of its section: filled with Color to Percent, the
+// text inverted where it overlaps the filled part.
+type ConfigInfoBar struct {
+	Percent float64
+	Color   tcell.Color
 }
 
 type ConfigInfoSection struct {
@@ -32,6 +47,8 @@ type ConfigInfoSection struct {
 	Fields          []ConfigInfoField
 	Accent          ConfigInfoAccent
 	PreserveTypeRow bool
+	// Collapsible sections show only their header while collapsed, see ToggleSectionCollapse.
+	Collapsible bool
 }
 
 type ConfigInfoComponent struct {
@@ -110,8 +127,11 @@ func (w *ConfigInfoComponent) SetSections(sections []ConfigInfoSection) {
 		accent          ConfigInfoAccent
 		sectionTitle    string
 		preserveTypeRow bool
+		collapsed       bool
 		maxKeyLen       int
-		fields          []ConfigInfoField
+		// maxValueLen is the width of the values, 0 if no field has a suffix.
+		maxValueLen int
+		fields      []ConfigInfoField
 	}
 
 	renderSections := make([]renderSection, 0, len(sections))
@@ -119,13 +139,20 @@ func (w *ConfigInfoComponent) SetSections(sections []ConfigInfoSection) {
 		headerTitle, typeValue := sectionHeadline(section)
 		fields := make([]ConfigInfoField, 0, len(section.Fields))
 		sectionMaxKeyLen := 0
+		hasSuffix := false
 		for _, field := range section.Fields {
 			if strings.EqualFold(field.Label, "Type") && !section.PreserveTypeRow {
 				continue
 			}
 			fields = append(fields, field)
-			if len(field.Label) > sectionMaxKeyLen {
-				sectionMaxKeyLen = len(field.Label)
+			// The labels of a tree (see CurveUsers) have characters wider than a byte.
+			sectionMaxKeyLen = max(sectionMaxKeyLen, valueWidth(field.Label))
+			hasSuffix = hasSuffix || field.Suffix != "" || field.Bar != nil
+		}
+		sectionMaxValueLen := 0
+		if hasSuffix {
+			for _, field := range fields {
+				sectionMaxValueLen = max(sectionMaxValueLen, valueWidth(field.Value))
 			}
 		}
 		renderSections = append(renderSections, renderSection{
@@ -134,7 +161,9 @@ func (w *ConfigInfoComponent) SetSections(sections []ConfigInfoSection) {
 			accent:          section.Accent,
 			sectionTitle:    section.Title,
 			preserveTypeRow: section.PreserveTypeRow,
+			collapsed:       section.Collapsible && sectionsCollapsed,
 			maxKeyLen:       sectionMaxKeyLen,
+			maxValueLen:     sectionMaxValueLen,
 			fields:          fields,
 		})
 	}
@@ -161,19 +190,31 @@ func (w *ConfigInfoComponent) SetSections(sections []ConfigInfoSection) {
 		return leftPriority < rightPriority
 	})
 
-	keyColorTag := colorTag(theme.Colors.ConfigInfoComponent.FieldKey)
+	keyColorTag := ColorTag(theme.Colors.ConfigInfoComponent.FieldKey)
 	var out strings.Builder
 	for i, section := range renderSections {
 		if i > 0 {
 			out.WriteString("\n")
 		}
-		accentTag := colorTag(resolveAccentColor(section.accent))
+		accentTag := ColorTag(resolveAccentColor(section.accent))
 		headerText := tview.Escape(fmt.Sprintf("[%s]", section.headerTitle))
+		if section.collapsed {
+			out.WriteString(fmt.Sprintf("%s%s …[-]\n", accentTag, headerText))
+			continue
+		}
 		out.WriteString(fmt.Sprintf("%s%s[-]\n", accentTag, headerText))
 		for _, field := range section.fields {
 			valueColor := resolveValueColor(field.Label, field.Value, section.typeValue)
-			valueColorTag := colorTag(valueColor)
+			valueColorTag := ColorTag(valueColor)
+			padding := ""
+			if section.maxValueLen > 0 {
+				padding = strings.Repeat(" ", section.maxValueLen-valueWidth(field.Value))
+			}
 			valueText := tview.Escape(field.Value)
+			if field.Bar != nil {
+				valueText = barText(field.Value+padding, *field.Bar)
+				padding = ""
+			}
 			if w.isFieldClickable(section.sectionTitle, field.Label, field.Value) {
 				regionID := fmt.Sprintf("field-%d", len(w.fieldClickByID))
 				w.fieldClickByID[regionID] = clickableConfigField{
@@ -182,17 +223,33 @@ func (w *ConfigInfoComponent) SetSections(sections []ConfigInfoSection) {
 				}
 				valueText = fmt.Sprintf("[\"%s\"]%s[\"\"]", regionID, valueText)
 			}
-			out.WriteString(fmt.Sprintf("%s%-*s[-] %s%s[-]\n",
+			out.WriteString(fmt.Sprintf("%s%-*s[-] %s%s[-]%s%s\n",
 				keyColorTag,
 				section.maxKeyLen,
 				tview.Escape(field.Label),
 				valueColorTag,
 				valueText,
+				padding,
+				field.Suffix,
 			))
 		}
 	}
 
 	w.layout.SetText(out.String())
+}
+
+// valueWidth returns the width of value on the screen.
+func valueWidth(value string) int {
+	return tview.TaggedStringWidth(tview.Escape(value))
+}
+
+// barText returns text as a bar, see ConfigInfoBar.
+func barText(text string, bar ConfigInfoBar) string {
+	cells := []rune(text)
+	filled := int(math.Round(min(max(bar.Percent, 0), 100) / 100 * float64(len(cells))))
+	return fmt.Sprintf("[%s:%s]%s[%s:-]%s[-:-]",
+		hexColor(theme.Colors.ConfigInfoComponent.BarText), hexColor(bar.Color), tview.Escape(string(cells[:filled])),
+		hexColor(bar.Color), tview.Escape(string(cells[filled:])))
 }
 
 func sectionHeadline(section ConfigInfoSection) (string, string) {
@@ -235,11 +292,6 @@ func (w *ConfigInfoComponent) SetFieldClickHandler(handler func(sectionTitle, la
 		return
 	}
 	w.onFieldClick = handler
-}
-
-func colorTag(color tcell.Color) string {
-	r, g, b := color.RGB()
-	return fmt.Sprintf("[#%02x%02x%02x]", uint8(r), uint8(g), uint8(b))
 }
 
 func resolveValueColor(label, value, typeValue string) tcell.Color {

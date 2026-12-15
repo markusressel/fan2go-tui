@@ -62,6 +62,11 @@ var (
 			CurveMax:           tcell.ColorGray,
 			CurrentCurveMarker: SecondaryColor,
 			CurveStep:          tcell.ColorSilver,
+			CurveInputs: []tcell.Color{
+				tcell.ColorDodgerBlue, tcell.ColorOrange, tcell.ColorMediumSeaGreen, tcell.ColorOrchid,
+				tcell.ColorGold, tcell.ColorTomato, tcell.ColorTurquoise, tcell.ColorSilver,
+			},
+			CurveInputAtMin: tcell.ColorGray,
 
 			Sensor:    tcell.ColorBlue,
 			SensorMin: tcell.ColorGray,
@@ -88,6 +93,7 @@ var (
 			ValueBool:          tcell.ColorMediumPurple,
 			ValuePath:          tcell.ColorTan,
 			ValueSpecial:       tcell.ColorDarkGray,
+			BarText:            tcell.ColorBlack,
 		},
 		ShortcutMap: ShortcutMapColors{
 			KeyCombo:           PrimaryColor,

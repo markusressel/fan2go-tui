@@ -101,7 +101,7 @@ func TestCurvesPage_ShowsShapeOfLinearCurves(t *testing.T) {
 	screen.SetSize(160, 50)
 	app := tview.NewApplication()
 	app.SetScreen(screen)
-	curvesPage := NewCurvesPage(app, store, nil, nil)
+	curvesPage := NewCurvesPage(app, store, nil, nil, nil)
 	app.SetRoot(curvesPage.GetLayout(), true)
 	testutil.RunApplication(t, app)
 
@@ -122,6 +122,10 @@ func TestCurvesPage_ShowsShapeOfLinearCurves(t *testing.T) {
 			item := curvesPage.curveListItemComponents[id]
 			if hasShape := item.curveShapeComponent != nil; hasShape != linear {
 				t.Errorf("%s: expected shape graph %v, got %v", id, linear, hasShape)
+			}
+			function := id == "case-function-curve"
+			if hasInputs := item.functionComponent != nil; hasInputs != function {
+				t.Errorf("%s: expected inputs graph %v, got %v", id, function, hasInputs)
 			}
 		}
 	})
