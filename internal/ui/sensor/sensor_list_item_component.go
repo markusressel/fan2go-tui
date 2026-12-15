@@ -21,18 +21,18 @@ type SensorListItemComponent struct {
 	sensorGraphComponent *SensorGraphComponent
 }
 
-func NewSensorListItemComponent(application *tview.Application, sensorState *state.SensorState) *SensorListItemComponent {
+func NewSensorListItemComponent(application *tview.Application, sensorState *state.SensorState, onOpenCurve func(curveID string)) *SensorListItemComponent {
 	c := &SensorListItemComponent{
 		application: application,
 		SensorState: sensorState,
 	}
 
-	c.layout = c.createLayout()
+	c.layout = c.createLayout(onOpenCurve)
 
 	return c
 }
 
-func (c *SensorListItemComponent) createLayout() *tview.Flex {
+func (c *SensorListItemComponent) createLayout(onOpenCurve func(curveID string)) *tview.Flex {
 	rootLayout := tview.NewFlex().SetDirection(tview.FlexRow)
 
 	sensorColumnLayout := tview.NewFlex().SetDirection(tview.FlexColumn)
@@ -44,7 +44,7 @@ func (c *SensorListItemComponent) createLayout() *tview.Flex {
 	rootLayout.AddItem(sensorColumnLayout, 0, 1, true)
 
 	f := c.SensorState.Sensor
-	sensorInfoComponent := NewSensorInfoComponent(c.application, f)
+	sensorInfoComponent := NewSensorInfoComponent(c.application, f, onOpenCurve)
 	c.sensorInfoComponent = sensorInfoComponent
 	sensorInfoComponent.SetWarnings(c.SensorState.Warnings)
 	sensorInfoComponent.SetSensor(f)
@@ -65,8 +65,10 @@ func (c *SensorListItemComponent) GetLayout() *tview.Flex {
 	return c.layout
 }
 
-func (c *SensorListItemComponent) SetSensor(sensorState *state.SensorState) {
+// SetSensor sets the sensor and the curves that read it (see txwidgets.SensorUsers).
+func (c *SensorListItemComponent) SetSensor(sensorState *state.SensorState, usedBy []txwidgets.ConfigInfoField) {
 	c.SensorState = sensorState
+	c.sensorInfoComponent.SetUsedBy(usedBy)
 	c.refresh()
 }
 

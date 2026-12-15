@@ -101,7 +101,7 @@ func TestCurvesPage_ShowsShapeOfLinearCurves(t *testing.T) {
 	screen.SetSize(160, 50)
 	app := tview.NewApplication()
 	app.SetScreen(screen)
-	curvesPage := NewCurvesPage(app, store, nil, nil)
+	curvesPage := NewCurvesPage(app, store, nil, nil, nil)
 	app.SetRoot(curvesPage.GetLayout(), true)
 	testutil.RunApplication(t, app)
 

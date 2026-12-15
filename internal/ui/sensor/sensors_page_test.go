@@ -26,7 +26,7 @@ func TestSensorsPage_RefreshAndSelection(t *testing.T) {
 	sim := demo.NewSimulator()
 	store.UpdateSensors(sim.GetSensors())
 
-	sensorsPage := NewSensorsPage(app, store)
+	sensorsPage := NewSensorsPage(app, store, nil)
 	pages := tview.NewPages().AddPage("sensors", sensorsPage.GetLayout(), true, true)
 	app.SetRoot(pages, true)
 	testutil.RunApplication(t, app)
@@ -81,7 +81,7 @@ func TestSensorsPage_RefreshAndSelection(t *testing.T) {
 func TestSensorsPage_ShortcutMap(t *testing.T) {
 	app := tview.NewApplication()
 	store := state.NewStore()
-	sensorsPage := NewSensorsPage(app, store)
+	sensorsPage := NewSensorsPage(app, store, nil)
 	shortcuts := sensorsPage.GetShortcutMap()
 	if len(shortcuts) == 0 {
 		t.Fatalf("expected non-empty shortcut map")
@@ -102,7 +102,7 @@ func TestSensorListItemComponent_ScrollAndSetSensor(t *testing.T) {
 	}
 	sensorState := &state.SensorState{Sensor: sensor}
 
-	item := NewSensorListItemComponent(app, sensorState)
+	item := NewSensorListItemComponent(app, sensorState, nil)
 	if item.GetLayout() == nil {
 		t.Fatalf("expected non-nil layout")
 	}
@@ -122,5 +122,5 @@ func TestSensorListItemComponent_ScrollAndSetSensor(t *testing.T) {
 			},
 		},
 	}
-	item.SetSensor(&state.SensorState{Sensor: sensor2})
+	item.SetSensor(&state.SensorState{Sensor: sensor2}, nil)
 }

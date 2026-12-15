@@ -4,6 +4,7 @@ import (
 	"fan2go-tui/internal/client"
 	"fan2go-tui/internal/state"
 	"fan2go-tui/internal/ui/shortcut_helper"
+	"fan2go-tui/internal/ui/txwidgets"
 	"fan2go-tui/internal/ui/util"
 	"fan2go-tui/internal/uistate"
 	"sort"
@@ -39,9 +40,10 @@ type CurvesPage struct {
 	curveListItemComponents map[string]*CurveListItemComponent
 	onOpenSensor            func(sensorID string)
 	onOpenCurve             func(curveID string)
+	onOpenFan               func(fanID string)
 }
 
-func NewCurvesPage(application *tview.Application, store *state.Store, onOpenSensor func(sensorID string), onOpenCurve func(curveID string)) CurvesPage {
+func NewCurvesPage(application *tview.Application, store *state.Store, onOpenSensor func(sensorID string), onOpenCurve func(curveID string), onOpenFan func(fanID string)) CurvesPage {
 
 	curvesPage := CurvesPage{
 		application:             application,
@@ -49,6 +51,7 @@ func NewCurvesPage(application *tview.Application, store *state.Store, onOpenSen
 		curveListItemComponents: map[string]*CurveListItemComponent{},
 		onOpenSensor:            onOpenSensor,
 		onOpenCurve:             onOpenCurve,
+		onOpenFan:               onOpenFan,
 	}
 
 	curvesPage.layout = curvesPage.createLayout()
@@ -127,6 +130,8 @@ func (c *CurvesPage) GetLayout() *tview.Flex {
 func (c *CurvesPage) Refresh() error {
 	curves := c.store.GetCurves()
 	curveIds := c.getCurveIds(curves)
+	// fans are read once for the Used by sections of all curves.
+	fans := c.store.GetFans()
 
 	var curveListItemsComponents []*CurveListItemComponent
 
@@ -146,13 +151,14 @@ func (c *CurvesPage) Refresh() error {
 			// removed by the data source since the list was read, e.g. by a snapshot after a config reload
 			continue
 		}
+		usedBy := txwidgets.CurveUsers(cId, fans, curves)
 		curveListItemComponent, ok := c.curveListItemComponents[cId]
 		if ok {
-			curveListItemComponent.SetCurve(curveState)
+			curveListItemComponent.SetCurve(curveState, usedBy)
 			curveListItemsComponents = append(curveListItemsComponents, curveListItemComponent)
 		} else {
-			curveListItemComponent = NewCurveListItemComponent(c.application, curveState, c.store, c.onOpenSensor, c.onOpenCurve)
-			curveListItemComponent.SetCurve(curveState)
+			curveListItemComponent = NewCurveListItemComponent(c.application, curveState, c.store, c.onOpenSensor, c.onOpenCurve, c.onOpenFan)
+			curveListItemComponent.SetCurve(curveState, usedBy)
 			c.curveListItemComponents[cId] = curveListItemComponent
 			curveListItemsComponents = append(curveListItemsComponents, curveListItemComponent)
 		}

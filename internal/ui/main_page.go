@@ -87,8 +87,8 @@ func (mainPage *MainPage) createLayout() *tview.Flex {
 
 	//graphTestPage := graph_test.NewGraphTestPage(mainPage.application)
 	fansPage := fan.NewFansPage(mainPage.application, mainPage.store, mainPage.OpenCurveByID)
-	curvesPage := curve.NewCurvesPage(mainPage.application, mainPage.store, mainPage.OpenSensorByID, mainPage.OpenCurveByID)
-	sensorsPage := sensor.NewSensorsPage(mainPage.application, mainPage.store)
+	curvesPage := curve.NewCurvesPage(mainPage.application, mainPage.store, mainPage.OpenSensorByID, mainPage.OpenCurveByID, mainPage.OpenFanByID)
+	sensorsPage := sensor.NewSensorsPage(mainPage.application, mainPage.store, mainPage.OpenCurveByID)
 
 	//mainPage.AddPage(GraphTestPage, &graphTestPage, true)
 	mainPage.AddPage(FansPage, &fansPage)
@@ -198,6 +198,16 @@ func (mainPage *MainPage) NextPage() {
 	currentIndex := slices.Index(keys, mainPage.page)
 	nextIndex := (currentIndex + 1) % len(keys)
 	mainPage.SetPage(keys[nextIndex])
+}
+
+func (mainPage *MainPage) OpenFanByID(fanID string) {
+	mainPage.SetPage(FansPage)
+
+	pagesPage, _ := mainPage.pagesMap.Get(FansPage)
+	fanSelectablePage, ok := pagesPage.(interface{ SelectFanByID(fanID string) bool })
+	if ok {
+		fanSelectablePage.SelectFanByID(fanID)
+	}
 }
 
 func (mainPage *MainPage) OpenCurveByID(curveID string) {

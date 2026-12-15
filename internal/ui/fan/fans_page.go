@@ -178,6 +178,15 @@ func (c *FansPage) GetSelectedIndex() int {
 	return c.fanList.GetSelectedIndex()
 }
 
+func (c *FansPage) SelectFanByID(fanID string) bool {
+	fanListItem, ok := c.fanListItemComponents[fanID]
+	if !ok {
+		return false
+	}
+	c.fanList.SelectEntry(fanListItem)
+	return true
+}
+
 func (c *FansPage) GetShortcutMap() []shortcut_helper.ShortcutEntry {
 	return []shortcut_helper.ShortcutEntry{
 		{KeyCombo: []string{"↑", "↓"}, Name: "Select fan", Group: shortcut_helper.GroupNavigation},

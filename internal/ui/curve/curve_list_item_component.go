@@ -27,19 +27,19 @@ type CurveListItemComponent struct {
 	curveShapeSpacer    *tview.Box
 }
 
-func NewCurveListItemComponent(application *tview.Application, curveState *state.CurveState, store *state.Store, onOpenSensor func(sensorID string), onOpenCurve func(curveID string)) *CurveListItemComponent {
+func NewCurveListItemComponent(application *tview.Application, curveState *state.CurveState, store *state.Store, onOpenSensor func(sensorID string), onOpenCurve func(curveID string), onOpenFan func(fanID string)) *CurveListItemComponent {
 	c := &CurveListItemComponent{
 		application: application,
 		CurveState:  curveState,
 		store:       store,
 	}
 
-	c.layout = c.createLayout(onOpenSensor, onOpenCurve)
+	c.layout = c.createLayout(onOpenSensor, onOpenCurve, onOpenFan)
 
 	return c
 }
 
-func (c *CurveListItemComponent) createLayout(onOpenSensor func(sensorID string), onOpenCurve func(curveID string)) *tview.Flex {
+func (c *CurveListItemComponent) createLayout(onOpenSensor func(sensorID string), onOpenCurve func(curveID string), onOpenFan func(fanID string)) *tview.Flex {
 	rootLayout := tview.NewFlex().SetDirection(tview.FlexRow)
 
 	curveColumnLayout := tview.NewFlex().SetDirection(tview.FlexColumn)
@@ -51,7 +51,7 @@ func (c *CurveListItemComponent) createLayout(onOpenSensor func(sensorID string)
 	rootLayout.AddItem(curveColumnLayout, 0, 1, true)
 
 	f := c.CurveState.Curve
-	curveInfoComponent := NewCurveInfoComponent(c.application, f, onOpenSensor, onOpenCurve)
+	curveInfoComponent := NewCurveInfoComponent(c.application, f, onOpenSensor, onOpenCurve, onOpenFan)
 	c.curveInfoComponent = curveInfoComponent
 	curveInfoComponent.SetWarnings(c.CurveState.Warnings)
 	curveInfoComponent.SetCurve(f)
@@ -99,8 +99,10 @@ func (c *CurveListItemComponent) GetLayout() *tview.Flex {
 	return c.layout
 }
 
-func (c *CurveListItemComponent) SetCurve(curveState *state.CurveState) {
+// SetCurve sets the curve and the fans and curves that use it (see txwidgets.CurveUsers).
+func (c *CurveListItemComponent) SetCurve(curveState *state.CurveState, usedBy []txwidgets.ConfigInfoField) {
 	c.CurveState = curveState
+	c.curveInfoComponent.SetUsedBy(usedBy)
 	c.refresh()
 }
 

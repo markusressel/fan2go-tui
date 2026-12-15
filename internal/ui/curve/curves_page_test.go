@@ -26,7 +26,7 @@ func TestCurvesPage_RefreshAndSelection(t *testing.T) {
 	sim := demo.NewSimulator()
 	store.UpdateCurves(sim.GetCurves())
 
-	curvesPage := NewCurvesPage(app, store, nil, nil)
+	curvesPage := NewCurvesPage(app, store, nil, nil, nil)
 	pages := tview.NewPages().AddPage("curves", curvesPage.GetLayout(), true, true)
 	app.SetRoot(pages, true)
 	testutil.RunApplication(t, app)
@@ -81,7 +81,7 @@ func TestCurvesPage_RefreshAndSelection(t *testing.T) {
 func TestCurvesPage_ShortcutMap(t *testing.T) {
 	app := tview.NewApplication()
 	store := state.NewStore()
-	curvesPage := NewCurvesPage(app, store, nil, nil)
+	curvesPage := NewCurvesPage(app, store, nil, nil, nil)
 	shortcuts := curvesPage.GetShortcutMap()
 	if len(shortcuts) == 0 {
 		t.Fatalf("expected non-empty shortcut map")
@@ -103,7 +103,7 @@ func TestCurveListItemComponent_ScrollAndSetCurve(t *testing.T) {
 	}
 	curveState := &state.CurveState{Curve: curve}
 
-	item := NewCurveListItemComponent(app, curveState, state.NewStore(), nil, nil)
+	item := NewCurveListItemComponent(app, curveState, state.NewStore(), nil, nil, nil)
 	if item.GetLayout() == nil {
 		t.Fatalf("expected non-nil layout")
 	}
@@ -124,5 +124,5 @@ func TestCurveListItemComponent_ScrollAndSetCurve(t *testing.T) {
 			},
 		},
 	}
-	item.SetCurve(&state.CurveState{Curve: curve2})
+	item.SetCurve(&state.CurveState{Curve: curve2}, nil)
 }

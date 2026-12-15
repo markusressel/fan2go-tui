@@ -25,6 +25,8 @@ const (
 type ConfigInfoField struct {
 	Label string
 	Value string
+	// Ref is the ID of the item the value refers to, e.g. a curve that uses the item, empty if none.
+	Ref string
 }
 
 type ConfigInfoSection struct {
@@ -124,9 +126,8 @@ func (w *ConfigInfoComponent) SetSections(sections []ConfigInfoSection) {
 				continue
 			}
 			fields = append(fields, field)
-			if len(field.Label) > sectionMaxKeyLen {
-				sectionMaxKeyLen = len(field.Label)
-			}
+			// The labels of a tree (see CurveUsers) have characters wider than a byte.
+			sectionMaxKeyLen = max(sectionMaxKeyLen, tview.TaggedStringWidth(tview.Escape(field.Label)))
 		}
 		renderSections = append(renderSections, renderSection{
 			headerTitle:     headerTitle,
