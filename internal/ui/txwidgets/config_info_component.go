@@ -34,6 +34,8 @@ type ConfigInfoSection struct {
 	Fields          []ConfigInfoField
 	Accent          ConfigInfoAccent
 	PreserveTypeRow bool
+	// Collapsible sections show only their header while collapsed, see ToggleSectionCollapse.
+	Collapsible bool
 }
 
 type ConfigInfoComponent struct {
@@ -112,6 +114,7 @@ func (w *ConfigInfoComponent) SetSections(sections []ConfigInfoSection) {
 		accent          ConfigInfoAccent
 		sectionTitle    string
 		preserveTypeRow bool
+		collapsed       bool
 		maxKeyLen       int
 		fields          []ConfigInfoField
 	}
@@ -135,6 +138,7 @@ func (w *ConfigInfoComponent) SetSections(sections []ConfigInfoSection) {
 			accent:          section.Accent,
 			sectionTitle:    section.Title,
 			preserveTypeRow: section.PreserveTypeRow,
+			collapsed:       section.Collapsible && sectionsCollapsed,
 			maxKeyLen:       sectionMaxKeyLen,
 			fields:          fields,
 		})
@@ -170,6 +174,10 @@ func (w *ConfigInfoComponent) SetSections(sections []ConfigInfoSection) {
 		}
 		accentTag := colorTag(resolveAccentColor(section.accent))
 		headerText := tview.Escape(fmt.Sprintf("[%s]", section.headerTitle))
+		if section.collapsed {
+			out.WriteString(fmt.Sprintf("%s%s …[-]\n", accentTag, headerText))
+			continue
+		}
 		out.WriteString(fmt.Sprintf("%s%s[-]\n", accentTag, headerText))
 		for _, field := range section.fields {
 			valueColor := resolveValueColor(field.Label, field.Value, section.typeValue)

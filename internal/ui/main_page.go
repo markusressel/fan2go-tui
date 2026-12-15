@@ -262,6 +262,7 @@ func (mainPage *MainPage) updateShortcutMap() {
 
 		globalShortcutMapEntries := []shortcut_helper.ShortcutEntry{
 			{KeyCombo: []string{"+", "-"}, Name: "Zoom graphs", Group: shortcut_helper.GroupView},
+			{KeyCombo: []string{"c"}, Name: "Collapse source and sanity check", Group: shortcut_helper.GroupView},
 			{KeyCombo: []string{"1", "2", "3"}, Name: "Switch page", Group: shortcut_helper.GroupNavigation},
 			{KeyCombo: []string{shortcut_helper.KeyTab, shortcut_helper.Shift(shortcut_helper.KeyTab)}, Name: "Cycle page", Group: shortcut_helper.GroupNavigation},
 			shortcut_helper.ShortcutHide,

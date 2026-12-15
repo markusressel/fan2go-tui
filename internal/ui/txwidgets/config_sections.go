@@ -66,9 +66,10 @@ func FanConfigSections(config client.FanConfig) []ConfigInfoSection {
 
 	if config.SanityCheck != nil {
 		sections = append(sections, ConfigInfoSection{
-			Title:  "Sanity Check",
-			Accent: ConfigInfoAccentControlLoop,
-			Fields: sanityCheckFields(config.SanityCheck),
+			Title:       "Sanity Check",
+			Accent:      ConfigInfoAccentControlLoop,
+			Fields:      sanityCheckFields(config.SanityCheck),
+			Collapsible: true,
 		})
 	}
 
@@ -85,7 +86,7 @@ func FanConfigSections(config client.FanConfig) []ConfigInfoSection {
 	}
 
 	sourceFields, sourceName := fanSource(config)
-	sections = append(sections, ConfigInfoSection{Title: sourceName, Accent: ConfigInfoAccentSource, Fields: sourceFields})
+	sections = append(sections, ConfigInfoSection{Title: sourceName, Accent: ConfigInfoAccentSource, Fields: sourceFields, Collapsible: true})
 
 	return sections
 }
@@ -101,9 +102,10 @@ func SensorConfigSections(config client.SensorConfig) []ConfigInfoSection {
 			},
 		},
 		{
-			Title:  sourceName,
-			Accent: ConfigInfoAccentSource,
-			Fields: sourceFields,
+			Title:       sourceName,
+			Accent:      ConfigInfoAccentSource,
+			Fields:      sourceFields,
+			Collapsible: true,
 		},
 	}
 }
