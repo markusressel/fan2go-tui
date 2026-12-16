@@ -45,7 +45,7 @@ func curveUsers(curveID string, fans map[string]*client.Fan, curves map[string]*
 		if fan.Config.Curve == curveID {
 			fanFields = append(fanFields, ConfigInfoField{
 				Label: fan.Config.ID,
-				Value: fmt.Sprintf("PWM %s, RPM %s", intOrMissing(fan.Pwm), intOrMissing(fan.Rpm)),
+				Value: fmt.Sprintf("PWM %s, RPM %s", intOrMissing(fan.Pwm), fanRpmText(fan)),
 			})
 		}
 	}

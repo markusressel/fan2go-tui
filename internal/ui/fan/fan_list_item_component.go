@@ -78,7 +78,7 @@ func (c *FanListItemComponent) createLayout(onOpenCurve func(curveID string)) *t
 }
 
 func (c *FanListItemComponent) desiredGraphVariant() fanGraphVariant {
-	if hasFanCurveData(c.FanState.Fan) {
+	if fan := c.FanState.Fan; hasFanCurveData(fan) || (fan != nil && fan.SimulatesRpm()) {
 		return fanGraphVariantCurve
 	}
 	return fanGraphVariantHistory

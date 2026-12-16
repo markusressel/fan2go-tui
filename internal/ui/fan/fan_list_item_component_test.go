@@ -114,3 +114,35 @@ func TestFanListItemComponentUpdatesCurveSeriesWithoutRebuild(t *testing.T) {
 		t.Fatalf("expected old curve point to be removed, got %v", got)
 	}
 }
+
+func TestFanListItemComponentDesiredGraphVariant(t *testing.T) {
+	tests := map[string]struct {
+		fan      *client.Fan
+		expected fanGraphVariant
+	}{
+		"measured curve": {
+			fan:      &client.Fan{Config: client.FanConfig{SimulatedMaxRpm: 1500}, FanCurveData: map[int]float64{30: 1200}},
+			expected: fanGraphVariantCurve,
+		},
+		"simulated curve": {
+			fan:      &client.Fan{Config: client.FanConfig{SimulatedMaxRpm: 1500}},
+			expected: fanGraphVariantCurve,
+		},
+		"RPM sensor, no curve": {
+			fan:      &client.Fan{Config: client.FanConfig{SimulatedMaxRpm: 1500}, FanValues: apiv1.FanValues{Rpm: intPtr(900)}},
+			expected: fanGraphVariantHistory,
+		},
+		"neither": {
+			fan:      &client.Fan{},
+			expected: fanGraphVariantHistory,
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			c := &FanListItemComponent{FanState: &state.FanState{Fan: test.fan}}
+			if got := c.desiredGraphVariant(); got != test.expected {
+				t.Errorf("expected variant %d, got %d", test.expected, got)
+			}
+		})
+	}
+}
