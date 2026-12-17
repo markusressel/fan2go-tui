@@ -129,7 +129,40 @@ tview is not thread safe, and every update redraws the whole screen. Most UI bug
 - Commit messages: a short summary in the imperative, sentence case (e.g. "Restore the scroll position of the lists
   between runs"), then a body that explains why. Older commits use `feat:`/`fix:` prefixes; new ones do not.
 - Branches: `feature/...`, `fix/...`. Pull requests: `## Summary` (what and why), `## Notes` (known issues, things
-  not done), `## Test plan` (checkboxes; only check what was actually done). Label `enhancement` or `bug`, used by
-  release-drafter.
+  not done), `## Test plan` (checkboxes; only check what was actually done). Label `enhancement` or `bug`; GitHub
+  sorts the list of pull requests in the release notes by them (`.github/release.yml`).
+- A pull request with a change users notice adds its entry to `CHANGELOG.md` (see "Writing the changelog").
 - The README is short: features, installation, configuration, demo mode. Details belong into the application
   (shortcut bar) or `fan2go-tui.yaml`.
+
+## Writing the changelog
+
+`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); its section of a version is the
+text of the GitHub release (releasekit adds icons, links and the list of pull requests, see
+[RELEASING.md](RELEASING.md)). Write it for someone who uses fan2go-tui and decides whether to update:
+
+- Each entry starts with a bold lead-in, a short noun phrase in sentence case with a period inside the bold, then one
+  to three sentences: what changes for the user, with the option, flag or key in backticks. At most about four lines
+  of 120 characters.
+- What someone must do after the update (a renamed option, a changed key binding) stays complete in the entry.
+- The pull request at the end, as a reference link: `([#163])`, several as `([#12], [#15])`. releasekit adds the
+  definitions in the release. The number exists only once the pull request does: add it in a commit right after
+  `gh pr create`.
+- Under the heading of a released version, before the first `###`, one to three sentences name its highlights.
+- The headings are `### Upgrade notes`, `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`,
+  `### Security`, in that order, each at most once per version. `### Upgrade notes` comes first and says what users
+  must do after updating (a breaking change, also labeled `breaking-change`); it makes the next version a major one.
+- An image is optional: for a headline feature users see, e.g. a new view. Put it on its own line below the entry,
+  indented like the entry's text: `  ![The sensor view with two graphs](assets/releases/1.2.0-sensors.webp)`. Keep it
+  small (WebP or PNG, under about 300 KB) and in `assets/releases/`: it stays in the git history. A
+  [vhs](https://github.com/charmbracelet/vhs) tape that runs `fan2go-tui demo --ui` makes a screenshot that is easy to
+  make again.
+
+Example:
+
+```markdown
+### Added
+
+- **What uses a sensor or a curve.** The info pane of a sensor or a curve lists the curves and fans that use it, so
+  you see what a change affects. ([#154])
+```

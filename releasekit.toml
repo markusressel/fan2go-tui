@@ -7,10 +7,10 @@ default_branch = "main"
 # local builds from the tag report the version (CI and the Arch packages pass it explicitly)
 version_files = [{ path = "Justfile", pattern = '^VERSION := "(.*)"$' }]
 commit_message = "chore: set the Justfile version to {version}"
-# the tag comes from publishing the GitHub release draft: a tag pushed by hand makes the Go workflow create a second
-# release
-publish = false
-publish_hint = "publish the GitHub release draft (it creates the tag), then run releasekit aur publish"
+changelog = "CHANGELOG.md"
+# the tag starts it: it builds the binaries and attaches them to the release that releasekit created
+workflow = "go.yml"
+install = "**Install or update:** `yay -Syu fan2go-tui` from the AUR, or a binary below."
 
 [[aur.packages]]
 name = "fan2go-tui"
