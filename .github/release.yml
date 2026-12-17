@@ -1,0 +1,19 @@
+# The categories of GitHub's generated release notes, the text of a release: the pull requests since the release
+# before, sorted by label (see RELEASING.md).
+changelog:
+  categories:
+    - title: ⚠️ Breaking changes
+      labels:
+        - breaking-change
+    - title: ✨ Features and enhancements
+      labels:
+        - enhancement
+    - title: 🐛 Bug fixes
+      labels:
+        - bug
+    - title: 📖 Documentation
+      labels:
+        - documentation
+    - title: 🧰 Other changes
+      labels:
+        - "*"

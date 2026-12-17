@@ -129,7 +129,23 @@ tview is not thread safe, and every update redraws the whole screen. Most UI bug
 - Commit messages: a short summary in the imperative, sentence case (e.g. "Restore the scroll position of the lists
   between runs"), then a body that explains why. Older commits use `feat:`/`fix:` prefixes; new ones do not.
 - Branches: `feature/...`, `fix/...`. Pull requests: `## Summary` (what and why), `## Notes` (known issues, things
-  not done), `## Test plan` (checkboxes; only check what was actually done). Label `enhancement` or `bug`, used by
-  release-drafter.
+  not done), `## Test plan` (checkboxes; only check what was actually done). Label `enhancement` or `bug`; GitHub
+  sorts the list of pull requests in the release notes by them (`.github/release.yml`).
 - The README is short: features, installation, configuration, demo mode. Details belong into the application
   (shortcut bar) or `fan2go-tui.yaml`.
+
+## Release notes
+
+The text of a release is written once per release, from the pull requests since the release before (see
+[RELEASING.md](RELEASING.md)). Without written notes, releasekit uses GitHub's generated list of the pull requests,
+sorted into sections by their labels (`.github/release.yml`).
+
+- Write the title of a pull request for users, in sentence case, saying what changes for them (e.g. "Show which curves
+  and fans use a sensor"): the notes are written from it, and it is the line in the list of all pull requests.
+- Its labels (`bug`, `enhancement`, `documentation`, `breaking-change`, ...) choose its section in that list.
+- A breaking change describes what users have to do in the "Breaking changes / upgrade notes" section of the pull
+  request. It goes into the notes under `### Upgrade notes`.
+- To write the notes, `releasekit release changes -o /tmp/changes.md` collects the pull requests with their
+  descriptions, and a guide. Write `/tmp/notes.md` as it says: the headings of Keep a Changelog, one entry per change
+  users notice, an image for a visible change where it helps. Check it with `releasekit release notes --notes
+  /tmp/notes.md`.

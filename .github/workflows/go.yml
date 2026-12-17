@@ -142,6 +142,8 @@ jobs:
           path: dist/
           merge-multiple: true
 
+      # releasekit created the release with its notes before the tag existed (see RELEASING.md): this only attaches
+      # the binaries, and keeps the title, the notes and the pre-release flag of the release
       - name: Release
         uses: softprops/action-gh-release@v3
         with:
