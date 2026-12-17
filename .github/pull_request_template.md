@@ -19,12 +19,6 @@ This section is copied into the release notes and into the upgrade warning of th
 
 None.
 
-## Changelog
-
-<!-- A change users notice has an entry under "## [Unreleased]" in CHANGELOG.md (see "Writing the changelog" in AGENTS.md). -->
-
-- [ ] Added an entry to `CHANGELOG.md`, or nothing changes for users
-
 ## Testing
 
 <!-- How was this verified? Commands run, tests added, fan2go versions tested against. -->

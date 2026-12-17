@@ -7,7 +7,6 @@ default_branch = "main"
 # local builds from the tag report the version (CI and the Arch packages pass it explicitly)
 version_files = [{ path = "Justfile", pattern = '^VERSION := "(.*)"$' }]
 commit_message = "chore: set the Justfile version to {version}"
-changelog = "CHANGELOG.md"
 # the tag starts it: it builds the binaries and attaches them to the release that releasekit created
 workflow = "go.yml"
 install = "**Install or update:** `yay -Syu fan2go-tui` from the AUR, or a binary below."

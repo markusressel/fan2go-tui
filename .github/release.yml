@@ -1,5 +1,5 @@
-# The categories of GitHub's generated release notes: the folded list of all pull requests at the end of a release,
-# below the section of CHANGELOG.md (see RELEASING.md).
+# The categories of GitHub's generated release notes, the text of a release: the pull requests since the release
+# before, sorted by label (see RELEASING.md).
 changelog:
   categories:
     - title: ⚠️ Breaking changes
