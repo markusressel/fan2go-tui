@@ -136,11 +136,16 @@ tview is not thread safe, and every update redraws the whole screen. Most UI bug
 
 ## Release notes
 
-The text of a release is GitHub's generated list of the pull requests since the release before, sorted into sections
-by their labels (`.github/release.yml`); releasekit creates the release with it (see [RELEASING.md](RELEASING.md)).
+The text of a release is written once per release, from the pull requests since the release before (see
+[RELEASING.md](RELEASING.md)). Without written notes, releasekit uses GitHub's generated list of the pull requests,
+sorted into sections by their labels (`.github/release.yml`).
 
-- The title of a pull request is its line in the release notes: write it for users, in sentence case, saying what
-  changes for them (e.g. "Show which curves and fans use a sensor").
-- Its labels (`bug`, `enhancement`, `documentation`, `breaking-change`, ...) choose the section.
+- Write the title of a pull request for users, in sentence case, saying what changes for them (e.g. "Show which curves
+  and fans use a sensor"): the notes are written from it, and it is the line in the list of all pull requests.
+- Its labels (`bug`, `enhancement`, `documentation`, `breaking-change`, ...) choose its section in that list.
 - A breaking change describes what users have to do in the "Breaking changes / upgrade notes" section of the pull
-  request. The maintainer copies it into the release notes with `releasekit release publish X --edit`.
+  request. It goes into the notes under `### Upgrade notes`.
+- To write the notes, `releasekit release changes -o /tmp/changes.md` collects the pull requests with their
+  descriptions, and a guide. Write `/tmp/notes.md` as it says: the headings of Keep a Changelog, one entry per change
+  users notice, an image for a visible change where it helps. Check it with `releasekit release notes --notes
+  /tmp/notes.md`.
