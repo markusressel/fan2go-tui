@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/asecurityteam/rolling/v2 v2.2.3
-	github.com/elliotchance/orderedmap/v3 v3.2.0
+	github.com/elliotchance/orderedmap/v3 v3.3.0
 	github.com/gdamore/tcell/v2 v2.13.10
 	github.com/markusressel/fan2go v0.0.0-20261211182641-e0df5b2ac6a3
 	github.com/mitchellh/go-homedir v1.1.0
