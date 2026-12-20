@@ -119,3 +119,30 @@ func TestFanRpmCurveComponent_TrailFromSamples(t *testing.T) {
 		t.Errorf("expected the same trail after refreshing, got %d points", len(again))
 	}
 }
+
+// The graph of a simulated curve says so in its top left corner, a measured one doesn't.
+func TestFanRpmCurveComponent_SimulatedLabel(t *testing.T) {
+	fans := demo.NewSimulator().GetFans()
+	tests := map[string]bool{"case-intake": true, "gpu-fan": false}
+	for id, expected := range tests {
+		t.Run(id, func(t *testing.T) {
+			screen := tcell.NewSimulationScreen("UTF-8")
+			if err := screen.Init(); err != nil {
+				t.Fatal(err)
+			}
+			defer screen.Fini()
+			app := tview.NewApplication()
+			app.SetScreen(screen)
+			screen.SetSize(100, 22)
+			component := NewFanRpmCurveComponent(app, &state.FanState{Fan: fans[id]})
+			app.SetRoot(component.GetLayout(), true)
+			component.SetFan(&state.FanState{Fan: fans[id]})
+			app.ForceDraw()
+
+			content := screenContent(screen)
+			if strings.Contains(content, "Simulated") != expected {
+				t.Errorf("expected the label %v:\n%s", expected, content)
+			}
+		})
+	}
+}

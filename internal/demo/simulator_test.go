@@ -86,7 +86,7 @@ func TestSimulator_Tick(t *testing.T) {
 		if *f.Pwm < 0 || *f.Pwm > 255 {
 			t.Fatalf("fan %s PWM %d out of range [0, 255]", id, *f.Pwm)
 		}
-		if *f.Rpm < 0 || *f.Rpm > 6000 {
+		if f.Rpm != nil && (*f.Rpm < 0 || *f.Rpm > 6000) {
 			t.Fatalf("fan %s RPM %d out of reasonable range", id, *f.Rpm)
 		}
 	}

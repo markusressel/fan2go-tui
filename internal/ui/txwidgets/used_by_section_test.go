@@ -32,6 +32,7 @@ func TestCurveUsers(t *testing.T) {
 	fans := map[string]*client.Fan{
 		"cpu-fan":  {Config: client.FanConfig{ID: "cpu-fan", Curve: "cpu"}, FanValues: apiv1.FanValues{Pwm: &pwm, Rpm: &rpm}},
 		"case-fan": {Config: client.FanConfig{ID: "case-fan", Curve: "cpu"}},
+		"sim-fan":  {Config: client.FanConfig{ID: "sim-fan", Curve: "cpu", SimulatedMaxRpm: 1500}, FanValues: apiv1.FanValues{Pwm: &pwm}},
 		"gpu-fan":  {Config: client.FanConfig{ID: "gpu-fan", Curve: "gpu"}},
 		"max-fan":  {Config: client.FanConfig{ID: "max-fan", Curve: "max"}},
 		"avg-fan":  {Config: client.FanConfig{ID: "avg-fan", Curve: "avg"}},
@@ -50,6 +51,7 @@ func TestCurveUsers(t *testing.T) {
 	expected := []ConfigInfoField{
 		{Label: "case-fan", Value: "PWM " + MissingValue + ", RPM " + MissingValue},
 		{Label: "cpu-fan", Value: "PWM 128, RPM 1450"},
+		{Label: "sim-fan", Value: "PWM 128, RPM 753 S"},
 		{Label: "max", Value: "50 % (128)", Ref: "max"},
 		{Label: "├ max-fan", Value: "PWM " + MissingValue + ", RPM " + MissingValue},
 		{Label: "├ avg", Value: MissingValue, Ref: "avg"},
@@ -60,10 +62,10 @@ func TestCurveUsers(t *testing.T) {
 	if !reflect.DeepEqual(users, expected) {
 		t.Errorf("expected %v, got %v", expected, users)
 	}
-	if id := UsedByID(users[5]); id != "avg-fan" {
+	if id := UsedByID(users[6]); id != "avg-fan" {
 		t.Errorf("expected the ID avg-fan, got %q", id)
 	}
-	if id := UsedByID(users[4]); id != "avg" {
+	if id := UsedByID(users[5]); id != "avg" {
 		t.Errorf("expected the ID avg, got %q", id)
 	}
 }

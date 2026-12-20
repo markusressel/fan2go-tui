@@ -52,6 +52,7 @@ type FanConfig struct {
 	Cmd                    *CmdFanConfig            `json:"cmd,omitempty"`
 	Acpi                   *AcpiFanConfig           `json:"acpi,omitempty"`
 	ControlLoop            *ControlLoopConfig       `json:"controlLoop,omitempty"`
+	SimulatedMaxRpm        int                      `json:"simulatedMaxRpm,omitempty"`
 }
 
 type PwmMapConfig struct {
