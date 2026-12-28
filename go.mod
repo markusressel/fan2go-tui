@@ -1,6 +1,6 @@
 module fan2go-tui
 
-go 1.26.0
+go 1.26.8
 
 require (
 	github.com/asecurityteam/rolling/v2 v2.2.3
@@ -8,7 +8,7 @@ require (
 	github.com/gdamore/tcell/v2 v2.13.10
 	github.com/markusressel/fan2go v0.0.0-20261211182641-e0df5b2ac6a3
 	github.com/mitchellh/go-homedir v1.1.0
-	github.com/navidys/tvxwidgets v0.14.0
+	github.com/navidys/tvxwidgets v0.15.0
 	github.com/oklog/run v1.2.0
 	github.com/pterm/pterm v0.12.85
 	github.com/qdm12/reprint v0.0.0-20200326205758-722754a53494
