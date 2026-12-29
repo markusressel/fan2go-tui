@@ -150,3 +150,37 @@ func TestNormalizeControllerState(t *testing.T) {
 		}
 	}
 }
+
+// A fan without measured RPM curve but with simulatedMaxRpm gets a straight line from PWM 0 to 255, and its RPM is
+// estimated from the PWM value.
+func TestFanSimulatedRpm(t *testing.T) {
+	fan := &Fan{Config: FanConfig{SimulatedMaxRpm: 1500}, FanValues: apiv1.FanValues{Pwm: intPtr(128)}}
+
+	data, simulated := fan.RpmCurve()
+	if !simulated || len(data) != 2 || data[0] != 0 || data[255] != 1500 {
+		t.Fatalf("expected a simulated line from 0 to 1500 RPM, got %v (simulated %v)", data, simulated)
+	}
+	// 128/255 * 1500, rounded
+	if rpm := fan.EstimatedRpm(); rpm == nil || *rpm != 753 {
+		t.Errorf("expected the estimated RPM 753, got %v", rpm)
+	}
+
+	measured := &Fan{Config: FanConfig{SimulatedMaxRpm: 1500}, FanCurveData: map[int]float64{30: 1200}}
+	if data, simulated := measured.RpmCurve(); simulated || len(data) != 1 {
+		t.Errorf("expected the measured curve, got %v (simulated %v)", data, simulated)
+	}
+	withRpm := &Fan{Config: FanConfig{SimulatedMaxRpm: 1500}, FanValues: apiv1.FanValues{Pwm: intPtr(128), Rpm: intPtr(900)}}
+	if data, simulated := withRpm.RpmCurve(); simulated || data != nil {
+		t.Errorf("expected no curve for a fan with an RPM sensor, got %v (simulated %v)", data, simulated)
+	}
+	if rpm := withRpm.EstimatedRpm(); rpm == nil || *rpm != 900 {
+		t.Errorf("expected the measured RPM 900, got %v", rpm)
+	}
+	neither := &Fan{FanValues: apiv1.FanValues{Pwm: intPtr(128)}}
+	if data, simulated := neither.RpmCurve(); simulated || data != nil {
+		t.Errorf("expected no curve, got %v (simulated %v)", data, simulated)
+	}
+	if rpm := neither.EstimatedRpm(); rpm != nil {
+		t.Errorf("expected no RPM, got %v", *rpm)
+	}
+}

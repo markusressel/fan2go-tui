@@ -21,10 +21,20 @@ func FanValueFields(fan *client.Fan) []ConfigInfoField {
 		return nil
 	}
 	return []ConfigInfoField{
-		{Label: "RPM", Value: intOrMissing(fan.Rpm)},
+		{Label: "RPM", Value: fanRpmText(fan)},
 		{Label: "PWM", Value: intOrMissing(fan.Pwm)},
 		{Label: "Target PWM", Value: intOrMissing(fan.TargetPwm)},
 	}
+}
+
+// fanRpmText returns the RPM of the fan. Without a measured RPM, it is estimated from the PWM value and
+// simulatedMaxRpm of the fan config (the RPM at PWM 255) if that is set, with the suffix " S".
+func fanRpmText(fan *client.Fan) string {
+	rpm := fan.EstimatedRpm()
+	if rpm != nil && fan.SimulatesRpm() {
+		return strconv.Itoa(*rpm) + " S"
+	}
+	return intOrMissing(rpm)
 }
 
 func intOrMissing(value *int) string {

@@ -61,3 +61,30 @@ func TestStatusSectionIsShownAfterGeneral(t *testing.T) {
 		t.Errorf("expected General, then Status, then the source, got:\n%s", text)
 	}
 }
+
+// Without a measured RPM, the RPM is estimated from the PWM value and simulatedMaxRpm, marked with " S".
+func TestFanValueFieldsSimulatedRpm(t *testing.T) {
+	measured, pwm := 900, 128
+	tests := map[string]struct {
+		rpm, pwm        *int
+		simulatedMaxRpm int
+		expected        string
+	}{
+		"measured RPM wins":       {rpm: &measured, pwm: &pwm, simulatedMaxRpm: 1500, expected: "900"},
+		"simulated without RPM":   {pwm: &pwm, simulatedMaxRpm: 1500, expected: "753 S"},
+		"missing without setting": {pwm: &pwm, expected: MissingValue},
+		"missing without PWM":     {simulatedMaxRpm: 1500, expected: MissingValue},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			fan := &client.Fan{
+				Config:    client.FanConfig{SimulatedMaxRpm: test.simulatedMaxRpm},
+				FanValues: apiv1.FanValues{Rpm: test.rpm, Pwm: test.pwm},
+			}
+			fields := FanValueFields(fan)
+			if fields[0].Label != "RPM" || fields[0].Value != test.expected {
+				t.Errorf("expected RPM=%s, got %s=%s", test.expected, fields[0].Label, fields[0].Value)
+			}
+		})
+	}
+}

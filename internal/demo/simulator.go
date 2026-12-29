@@ -57,6 +57,11 @@ func fanValues(pwm, targetPwm, rpm int) apiv1.FanValues {
 	return apiv1.FanValues{Pwm: intPtr(pwm), TargetPwm: intPtr(targetPwm), Rpm: intPtr(rpm), RpmMovingAvg: floatPtr(float64(rpm))}
 }
 
+// fanValuesWithoutRpm returns the values of a fan without RPM sensor: the daemon sends no RPM (null) for it.
+func fanValuesWithoutRpm(pwm, targetPwm int) apiv1.FanValues {
+	return apiv1.FanValues{Pwm: intPtr(pwm), TargetPwm: intPtr(targetPwm)}
+}
+
 func durationPtr(d time.Duration) *time.Duration {
 	return &d
 }
@@ -253,19 +258,19 @@ func (s *Simulator) initData() {
 			},
 		},
 		"case-intake": {
-			FanValues:    fanValues(95, 95, 980),
+			FanValues:    fanValuesWithoutRpm(95, 95),
 			FanCurveData: nil,
 			Config: client.FanConfig{
-				ID:        "case-intake",
-				Curve:     "case-function-curve",
-				NeverStop: false,
-				MinPwm:    intPtr(40),
-				StartPwm:  intPtr(60),
-				MaxPwm:    intPtr(255),
+				ID:              "case-intake",
+				Curve:           "case-function-curve",
+				NeverStop:       false,
+				MinPwm:          intPtr(40),
+				StartPwm:        intPtr(60),
+				MaxPwm:          intPtr(255),
+				SimulatedMaxRpm: 1550,
 				HwMon: &client.HwMonFanConfig{
 					Platform:   "nct6798",
 					Index:      1,
-					RpmChannel: 2,
 					PwmChannel: 2,
 				},
 			},
@@ -413,12 +418,7 @@ func (s *Simulator) Tick(dt float64) {
 	// case-intake
 	intakeTargetPwm := int(math.Round(caseCurveVal))
 	intakePwm := approach(s.fanPwm("case-intake"), intakeTargetPwm, 0.20)
-	intakeRpm := 0
-	if intakePwm >= 40 {
-		ratio := float64(intakePwm-40) / float64(255-40)
-		intakeRpm = int(450.0+ratio*(1550.0-450.0)) + int((s.rng.Float64()-0.5)*18.0)
-	}
-	s.fans["case-intake"].FanValues = fanValues(intakePwm, intakeTargetPwm, intakeRpm)
+	s.fans["case-intake"].FanValues = fanValuesWithoutRpm(intakePwm, intakeTargetPwm)
 
 	// case-exhaust
 	exhaustTargetPwm := int(math.Round(pidVal))

@@ -19,7 +19,7 @@ func newCurrentRpmYAxisLabelOverlay(getFan func() *client.Fan) *graph.YAxisLabel
 			if fan == nil {
 				return math.NaN()
 			}
-			return intOrNaN(fan.Rpm)
+			return intOrNaN(fan.EstimatedRpm())
 		},
 		func(v float64) string {
 			return strconv.Itoa(int(v))

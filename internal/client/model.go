@@ -3,6 +3,7 @@ package client
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	apiv1 "github.com/markusressel/fan2go/pkg/api/v1"
@@ -73,6 +74,34 @@ func (f *Fan) CurvePwm() *int {
 		return f.TargetPwm
 	}
 	return f.Pwm
+}
+
+// SimulatesRpm tells whether the RPM of the fan is simulated: the daemon sends no RPM and the fan config has
+// simulatedMaxRpm.
+func (f *Fan) SimulatesRpm() bool {
+	return f.Rpm == nil && f.Config.SimulatedMaxRpm > 0
+}
+
+// EstimatedRpm returns the measured RPM of the fan. Without it, it returns the RPM estimated from the PWM value and
+// simulatedMaxRpm (the RPM at PWM 255), if the fan simulates its RPM (see SimulatesRpm). nil if neither is known.
+func (f *Fan) EstimatedRpm() *int {
+	if !f.SimulatesRpm() || f.Pwm == nil {
+		return f.Rpm
+	}
+	estimate := int(math.Round(float64(*f.Pwm) * float64(f.Config.SimulatedMaxRpm) / 255))
+	return &estimate
+}
+
+// RpmCurve returns the measured RPM curve of the fan (FanCurveData). Without it, it returns a straight line from 0 RPM
+// at PWM 0 to simulatedMaxRpm at PWM 255 with simulated true, if the fan simulates its RPM. nil if neither is known.
+func (f *Fan) RpmCurve() (data map[int]float64, simulated bool) {
+	if len(f.FanCurveData) > 0 {
+		return f.FanCurveData, false
+	}
+	if f.SimulatesRpm() {
+		return map[int]float64{0: 0, 255: float64(f.Config.SimulatedMaxRpm)}, true
+	}
+	return nil, false
 }
 
 // UnmarshalJSON decodes a fan of the REST API (GET /fan/<id>). Besides the form of fan2go 1.0, it accepts the one of
